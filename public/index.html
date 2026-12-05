@@ -1,0 +1,776 @@
+﻿<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMART MART HYPERMARKET - POS & Live Scanner</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            --primary: #0f172a;
+            --accent: #2563eb;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { margin: 0; background: var(--bg); color: #1e293b; }
+
+        /* Top Header */
+        .navbar {
+            background: var(--primary);
+            color: white;
+            padding: 12px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+        }
+        .brand { display: flex; align-items: center; gap: 10px; }
+        .brand h1 { margin: 0; font-size: 19px; }
+        .brand span { background: #3b82f6; font-size: 11px; padding: 3px 8px; border-radius: 4px; font-weight: bold; }
+
+        .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+        .nav-btn {
+            background: rgba(255,255,255,0.12);
+            color: #e2e8f0;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .nav-btn.active { background: #3b82f6; color: white; }
+
+        .main-container { max-width: 1380px; margin: 16px auto; padding: 0 14px; }
+        .pos-grid { display: grid; grid-template-columns: 390px 1fr; gap: 16px; }
+        @media (max-width: 960px) { .pos-grid { grid-template-columns: 1fr; } }
+
+        .panel { background: var(--card); border-radius: 10px; border: 1px solid var(--border); padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); margin-bottom: 14px; }
+        .panel-title { font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 12px 0; padding-bottom: 8px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+
+        /* 4-Digit Pairing Box */
+        .pair-box {
+            background: linear-gradient(135deg, #eff6ff, #dbeafe);
+            border: 1.5px solid #93c5fd;
+            border-radius: 10px;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .pair-code-num {
+            font-size: 32px;
+            font-weight: 900;
+            letter-spacing: 6px;
+            color: #1d4ed8;
+            background: white;
+            padding: 6px 14px;
+            border-radius: 8px;
+            border: 1px dashed #3b82f6;
+            display: inline-block;
+            margin: 4px 0;
+        }
+        #qrBox { background: white; padding: 6px; border-radius: 8px; border: 1px solid #cbd5e1; }
+
+        .input-group { margin-bottom: 10px; }
+        .input-group label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px; }
+        .input-box { width: 100%; padding: 9px 11px; border: 1.5px solid #cbd5e1; border-radius: 7px; font-size: 14px; outline: none; }
+        .input-box:focus { border-color: var(--accent); }
+        .scan-highlight { border-color: #2563eb; background: #eff6ff; font-weight: 600; }
+
+        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .row-3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+
+        .btn { padding: 10px 14px; border: none; border-radius: 7px; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .btn-blue { background: var(--accent); color: white; width: 100%; }
+        .btn-blue:hover { background: #1d4ed8; }
+        .btn-green { background: var(--success); color: white; width: 100%; font-size: 16px; padding: 13px; }
+        .btn-red { background: #fee2e2; color: var(--danger); padding: 6px 10px; font-size: 12px; }
+        .btn-gray { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+
+        .quick-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; max-height: 145px; overflow-y: auto; }
+        .quick-chip { background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px 8px; border-radius: 6px; text-align: left; cursor: pointer; font-size: 12px; }
+        .quick-chip:hover { background: #eff6ff; border-color: #93c5fd; }
+        .quick-chip b { display: block; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .quick-chip span { color: #16a34a; font-weight: 700; }
+
+        .table-wrap { min-height: 280px; max-height: 360px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #f8fafc; color: #475569; font-size: 12px; padding: 9px; text-align: left; position: sticky; top: 0; border-bottom: 1px solid var(--border); }
+        td { padding: 9px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+        .qty-ctrl { display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 5px; }
+        .qty-ctrl button { border: none; background: #f8fafc; padding: 3px 9px; font-weight: bold; cursor: pointer; }
+        .qty-ctrl span { padding: 0 8px; font-weight: 600; font-size: 13px; }
+
+        .summary-bar { display: grid; grid-template-columns: 1fr 310px; gap: 16px; margin-top: 12px; background: #f8fafc; padding: 14px; border-radius: 8px; border: 1px solid var(--border); }
+        @media (max-width: 768px) { .summary-bar { grid-template-columns: 1fr; } }
+        .totals-list div { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; color: #475569; }
+        .grand-total { font-size: 23px !important; font-weight: 800; color: #0f172a !important; border-top: 2px dashed #cbd5e1; padding-top: 8px; }
+
+        .hidden { display: none !important; }
+        #reader, #pcReader { width: 100%; max-width: 420px; margin: 0 auto; border-radius: 10px; overflow: hidden; border: 2px solid #3b82f6; }
+        
+        .badge-wait { background: #fef3c7; color: #92400e; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+        .badge-ok { background: #dcfce7; color: #166534; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+
+        .code-entry-big {
+            font-size: 28px;
+            font-weight: 800;
+            text-align: center;
+            letter-spacing: 8px;
+            padding: 12px;
+            border: 2px solid #2563eb;
+            border-radius: 10px;
+            width: 100%;
+        }
+
+        /* Thermal Receipt Print */
+        #thermalReceipt { display: none; }
+        @media print {
+            body * { visibility: hidden; }
+            #thermalReceipt, #thermalReceipt * { visibility: visible; }
+            #thermalReceipt {
+                display: block !important;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 80mm;
+                padding: 5mm;
+                font-family: 'Courier New', monospace;
+                color: #000;
+                background: #fff;
+            }
+            .r-center { text-align: center; }
+            .r-line { border-top: 1px dashed #000; margin: 6px 0; }
+            .r-table { width: 100%; font-size: 12px; border-collapse: collapse; }
+            .r-table th, .r-table td { padding: 3px 0; text-align: left; }
+            .r-right { text-align: right !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="navbar">
+    <div class="brand">
+        <h1>🛒 SMART MART POS</h1>
+        <span>MALL + LIVE SCANNER</span>
+    </div>
+    <div class="nav-tabs">
+        <button class="nav-btn active" id="nav-billing" onclick="showTab('billing')">🖥️ Billing Counter</button>
+        <button class="nav-btn" id="nav-scanner" onclick="showTab('scanner')">📱 Mobile Scanner (कोड डालें)</button>
+        <button class="nav-btn" id="nav-inventory" onclick="showTab('inventory')">📦 सामान लिस्ट (Catalog)</button>
+    </div>
+</div>
+
+<!-- 1. BILLING COUNTER TAB -->
+<div id="tab-billing" class="main-container">
+    <div class="pos-grid">
+        <!-- Left Panel: Mobile Pairing + Barcode Scan -->
+        <div>
+            <div class="panel">
+                <div class="panel-title">
+                    <span>📱 मोबाइल स्कैनर कनेक्ट करें</span>
+                    <span id="connStatus" class="badge-wait">Waiting for Mobile...</span>
+                </div>
+                <div class="pair-box">
+                    <div>
+                        <div style="font-size:12px; color:#1e3a8a; font-weight:600;">मोबाइल में यह कोड डालें:</div>
+                        <div id="pcPairCode" class="pair-code-num">----</div>
+                        <div style="font-size:11px; color:#475569;">या QR स्कैन करके सीधे खोलें 👉</div>
+                    </div>
+                    <div id="qrBox"></div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">
+                    <span>⚡ बारकोड स्कैन / आइटम जोड़ें</span>
+                    <button class="btn btn-gray" style="padding:4px 8px; font-size:12px;" onclick="togglePcCam()">📷 PC कैमरा</button>
+                </div>
+
+                <!-- PC Webcam Scanner (Optional) -->
+                <div id="pcCamWrap" class="hidden" style="margin-bottom:10px;">
+                    <div id="pcReader"></div>
+                    <button class="btn btn-red" style="width:100%; margin-top:6px;" onclick="stopPcCam()">कैमरा बंद करें</button>
+                </div>
+
+                <div class="input-group">
+                    <label>Barcode स्कैन करें (या नंबर लिखकर Enter दबाएं)</label>
+                    <input type="text" id="scanInput" class="input-box scan-highlight" placeholder="यहाँ क्लिक रखें या स्कैन करें..." autofocus onkeypress="onScanEnter(event)">
+                </div>
+
+                <div class="input-group">
+                    <label>सामान का नाम (नया सामान हो तो)</label>
+                    <input type="text" id="mName" class="input-box" placeholder="उदा: Basmati Rice 1kg">
+                </div>
+
+                <div class="row-3 input-group">
+                    <div>
+                        <label>रेट (₹)</label>
+                        <input type="number" id="mPrice" class="input-box" placeholder="0.00">
+                    </div>
+                    <div>
+                        <label>GST %</label>
+                        <input type="number" id="mGst" class="input-box" value="5">
+                    </div>
+                    <div>
+                        <label>मात्रा</label>
+                        <input type="number" id="mQty" class="input-box" value="1" min="1">
+                    </div>
+                </div>
+
+                <button class="btn btn-blue" onclick="addManual()">➕ बिल में जोड़ें (Add Item)</button>
+
+                <div style="margin-top: 14px;">
+                    <label style="font-size:12px; font-weight:700; color:#64748b;">⚡ क्विक आइटम (एक क्लिक में जोड़ें):</label>
+                    <div id="quickChips" class="quick-grid"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Invoice -->
+        <div class="panel">
+            <div class="panel-title">
+                <span>🧾 टैक्स इनवॉइस (INVOICE) — <small id="invNo" style="color:#2563eb;"></small></span>
+                <button class="btn btn-red" onclick="resetBill()">🗑️ नया बिल (Clear)</button>
+            </div>
+
+            <div class="row-3" style="margin-bottom: 10px;">
+                <input type="text" id="custName" class="input-box" placeholder="ग्राहक का नाम">
+                <input type="text" id="custPhone" class="input-box" placeholder="मोबाइल नंबर">
+                <select id="payMode" class="input-box">
+                    <option value="CASH">💵 Cash Payment</option>
+                    <option value="UPI / QR">📱 UPI / PhonePe / GPay</option>
+                    <option value="CARD">💳 Debit / Credit Card</option>
+                </select>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>सामान (Item)</th>
+                            <th>रेट</th>
+                            <th>GST</th>
+                            <th>मात्रा</th>
+                            <th>कुल (₹)</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="billRows">
+                        <tr><td colspan="7" style="text-align:center; padding:55px; color:#94a3b8;">मोबाइल से कोड डालकर स्कैन करें या बाईं तरफ से सामान चुनें</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="summary-bar">
+                <div>
+                    <div class="row-2">
+                        <div class="input-group">
+                            <label>छूट (Discount ₹)</label>
+                            <input type="number" id="discInput" class="input-box" value="0" min="0" oninput="renderBill()">
+                        </div>
+                        <div class="input-group">
+                            <label>ग्राहक ने दिए (Cash ₹)</label>
+                            <input type="number" id="cashGiven" class="input-box" placeholder="0" oninput="calcChange()">
+                        </div>
+                    </div>
+                    <div style="font-size:14px; font-weight:700; color:#16a34a; margin-top:4px;">
+                        वापस करने हैं (Change Return): ₹ <span id="changeReturn">0.00</span>
+                    </div>
+                </div>
+
+                <div class="totals-list">
+                    <div><span>कुल आइटम:</span> <b id="sumItems">0</b></div>
+                    <div><span>सब-टोटल:</span> <span>₹ <span id="sumSub">0.00</span></span></div>
+                    <div><span>कुल GST (Included):</span> <span>₹ <span id="sumGst">0.00</span></span></div>
+                    <div><span>छूट:</span> <span>- ₹ <span id="sumDisc">0.00</span></span></div>
+                    <div class="grand-total"><span>देय राशि:</span> <span>₹ <span id="sumGrand">0.00</span></span></div>
+                    <button class="btn btn-green" style="margin-top:8px;" onclick="completeAndPrint()">🖨️ बिल प्रिंट करें (Print)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. MOBILE SCANNER TAB -->
+<div id="tab-scanner" class="main-container hidden">
+    <div class="panel" style="max-width: 450px; margin: 0 auto;">
+        <div class="panel-title">📱 मोबाइल से कंप्यूटर जोड़ें और स्कैन करें</div>
+        
+        <div class="input-group">
+            <label style="text-align:center; font-size:13px;">कंप्यूटर स्क्रीन पर दिख रहा 4-अंकों का कोड यहाँ डालें:</label>
+            <input type="tel" maxlength="4" id="mobCodeInput" class="code-entry-big" placeholder="1234">
+            <button class="btn btn-blue" style="margin-top:10px; padding:12px;" onclick="connectMobileToPC()">🔗 कंप्यूटर से कनेक्ट करें</button>
+        </div>
+
+        <hr style="border:0; border-top:1px solid #e2e8f0; margin:14px 0;">
+
+        <div id="reader"></div>
+        <div id="scanStatus" style="background:#eff6ff; color:#1e40af; padding:12px; border-radius:8px; text-align:center; font-weight:600; margin-top:12px;">
+            कोड डालकर 'कनेक्ट करें' दबाएं, फिर कैमरा चालू करें
+        </div>
+        <div class="row-2" style="margin-top: 12px;">
+            <button class="btn btn-green" style="padding:10px; font-size:14px;" onclick="startCam()">▶️ कैमरा चालू करें</button>
+            <button class="btn btn-gray" onclick="flipCam()">🔄 कैमरा बदलें</button>
+        </div>
+    </div>
+</div>
+
+<!-- 3. PRODUCT CATALOG TAB -->
+<div id="tab-inventory" class="main-container hidden">
+    <div class="pos-grid">
+        <div class="panel">
+            <div class="panel-title">➕ नया सामान सिस्टम में सेव करें</div>
+            <div class="input-group">
+                <label>Barcode / QR नंबर</label>
+                <input type="text" id="catCode" class="input-box" placeholder="जैसे: 8901058000290">
+            </div>
+            <div class="input-group">
+                <label>प्रोडक्ट का पूरा नाम</label>
+                <input type="text" id="catName" class="input-box" placeholder="जैसे: Parle-G Gold Biscuit">
+            </div>
+            <div class="row-2 input-group">
+                <div>
+                    <label>रेट (₹)</label>
+                    <input type="number" id="catPrice" class="input-box" placeholder="20">
+                </div>
+                <div>
+                    <label>GST (%)</label>
+                    <input type="number" id="catGst" class="input-box" value="12">
+                </div>
+            </div>
+            <button class="btn btn-blue" onclick="saveProductToCatalog()">💾 सामान सेव करें</button>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">📋 स्टोर की पूरी सामान लिस्ट</div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Barcode</th>
+                            <th>सामान का नाम</th>
+                            <th>रेट (₹)</th>
+                            <th>GST %</th>
+                        </tr>
+                    </thead>
+                    <tbody id="catalogTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- THERMAL RECEIPT -->
+<div id="thermalReceipt">
+    <div class="r-center">
+        <h3 style="margin:0;">SMART MART HYPERMARKET</h3>
+        <div style="font-size:11px;">Main Market Road, Chhapra, Bihar</div>
+        <div style="font-size:11px;">GSTIN: 10AABCS1429B1Z5</div>
+    </div>
+    <div class="r-line"></div>
+    <div style="font-size:11px;">
+        <div>Bill No: <span id="rBillNo"></span></div>
+        <div>Date: <span id="rDate"></span></div>
+        <div>Customer: <span id="rCust">Walk-in Customer</span></div>
+        <div>Pay Mode: <span id="rPay">CASH</span></div>
+    </div>
+    <div class="r-line"></div>
+    <table class="r-table">
+        <thead>
+            <tr>
+                <th>Item</th>
+                <th class="r-right">Qty</th>
+                <th class="r-right">Rate</th>
+                <th class="r-right">Amt</th>
+            </tr>
+        </thead>
+        <tbody id="rItems"></tbody>
+    </table>
+    <div class="r-line"></div>
+    <div style="font-size:12px;">
+        <div style="display:flex; justify-content:space-between;"><span>Subtotal:</span><span id="rSub"></span></div>
+        <div style="display:flex; justify-content:space-between;"><span>GST Included:</span><span id="rGst"></span></div>
+        <div style="display:flex; justify-content:space-between;"><span>Discount:</span><span id="rDisc"></span></div>
+        <div class="r-line"></div>
+        <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:15px;"><span>GRAND TOTAL:</span><span id="rGrand"></span></div>
+    </div>
+    <div class="r-line"></div>
+    <div class="r-center" style="font-size:11px; margin-top:8px;">
+        Thank You for Shopping With Us!<br>Visit Again
+    </div>
+</div>
+
+<script>
+    const socket = io();
+    // Auto-generate 4-digit pairing code for PC
+    let pairCode = String(Math.floor(1000 + Math.random() * 9000));
+    let catalog = {};
+    let cart = [];
+    let qrScanner = null;
+    let pcScanner = null;
+    let camMode = "environment";
+    let lastScanned = "";
+    let invoiceNumber = "INV-" + Math.floor(100000 + Math.random() * 900000);
+
+    document.getElementById('invNo').innerText = invoiceNumber;
+    document.getElementById('pcPairCode').innerText = pairCode;
+
+    // Check if opened via Mobile QR link (?code=XXXX)
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlCode = urlParams.get('code');
+    if (urlCode) {
+        pairCode = urlCode;
+        document.getElementById('mobCodeInput').value = urlCode;
+        setTimeout(() => {
+            showTab('scanner');
+            connectMobileToPC();
+        }, 300);
+    } else {
+        // Generate QR Code on PC for instant mobile scan
+        const joinUrl = window.location.origin + '/?code=' + pairCode;
+        new QRCode(document.getElementById("qrBox"), {
+            text: joinUrl,
+            width: 82,
+            height: 82
+        });
+    }
+
+    socket.on('connect', () => {
+        socket.emit('join-room', pairCode);
+    });
+
+    socket.on('mobile-joined', () => {
+        const badge = document.getElementById('connStatus');
+        badge.className = 'badge-ok';
+        badge.innerText = '✅ Mobile Connected!';
+        beep();
+    });
+
+    // Live scan received from Mobile
+    socket.on('product-scanned', async (data) => {
+        if (String(data.roomCode) === String(pairCode)) {
+            beep();
+            await processBarcode(data.code);
+        }
+    });
+
+    async function loadCatalog() {
+        const res = await fetch('/api/products');
+        catalog = await res.json();
+        renderQuickChips();
+        renderCatalogTable();
+    }
+    loadCatalog();
+
+    socket.on('catalog-updated', (updated) => {
+        catalog = updated;
+        renderQuickChips();
+        renderCatalogTable();
+    });
+
+    function showTab(name) {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('nav-' + name).classList.add('active');
+        ['billing', 'scanner', 'inventory'].forEach(t => {
+            document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+        });
+    }
+
+    function connectMobileToPC() {
+        const entered = document.getElementById('mobCodeInput').value.trim();
+        if (entered.length < 4) {
+            alert("कृपया कंप्यूटर वाला 4-अंकों का कोड डालें!");
+            return;
+        }
+        pairCode = entered;
+        socket.emit('join-room', pairCode);
+        socket.emit('mobile-connected', { roomCode: pairCode });
+        document.getElementById('scanStatus').innerText = "✅ कंप्यूटर (" + pairCode + ") से जुड़ गया! अब कैमरा चालू करें।";
+        beep();
+    }
+
+    async function processBarcode(code) {
+        code = String(code || '').trim();
+        if (!code) return;
+        if (catalog[code]) {
+            const p = catalog[code];
+            addToCart(code, p.name, p.price, p.gst, 1);
+        } else {
+            const res = await fetch('/api/lookup/' + encodeURIComponent(code));
+            const data = await res.json();
+            if (data.found) {
+                addToCart(code, data.name, data.price, data.gst, 1);
+            } else {
+                document.getElementById('scanInput').value = code;
+                document.getElementById('mName').focus();
+                alert("नया बारकोड (" + code + ") स्कैन हुआ है! कृपया नाम और रेट डालकर 'बिल में जोड़ें' दबाएं।");
+            }
+        }
+    }
+
+    function onScanEnter(e) {
+        if (e.key === 'Enter') {
+            const val = document.getElementById('scanInput').value.trim();
+            document.getElementById('scanInput').value = '';
+            processBarcode(val);
+        }
+    }
+
+    function addManual() {
+        const code = document.getElementById('scanInput').value.trim() || ('ITEM-' + Math.floor(100 + Math.random()*900));
+        const name = document.getElementById('mName').value.trim();
+        const price = parseFloat(document.getElementById('mPrice').value);
+        const gst = parseFloat(document.getElementById('mGst').value) || 0;
+        const qty = parseInt(document.getElementById('mQty').value) || 1;
+
+        if (!name || !price || price <= 0) {
+            alert("कृपया सामान का नाम और सही रेट लिखें!");
+            return;
+        }
+        addToCart(code, name, price, gst, qty);
+        document.getElementById('scanInput').value = '';
+        document.getElementById('mName').value = '';
+        document.getElementById('mPrice').value = '';
+        document.getElementById('mQty').value = '1';
+        document.getElementById('scanInput').focus();
+    }
+
+    function addToCart(code, name, price, gst, qty) {
+        const found = cart.find(i => i.code === code && i.name === name);
+        if (found) found.qty += qty;
+        else cart.push({ code, name, price, gst, qty });
+        renderBill();
+    }
+
+    function changeQty(idx, delta) {
+        cart[idx].qty += delta;
+        if (cart[idx].qty <= 0) cart.splice(idx, 1);
+        renderBill();
+    }
+
+    function delRow(idx) {
+        cart.splice(idx, 1);
+        renderBill();
+    }
+
+    function resetBill() {
+        cart = [];
+        document.getElementById('discInput').value = 0;
+        document.getElementById('cashGiven').value = '';
+        document.getElementById('custName').value = '';
+        document.getElementById('custPhone').value = '';
+        invoiceNumber = "INV-" + Math.floor(100000 + Math.random() * 900000);
+        document.getElementById('invNo').innerText = invoiceNumber;
+        renderBill();
+    }
+
+    function renderBill() {
+        const tbody = document.getElementById('billRows');
+        if (cart.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:55px; color:#94a3b8;">मोबाइल से कोड डालकर स्कैन करें या बाईं तरफ से सामान चुनें</td></tr>';
+            document.getElementById('sumItems').innerText = '0';
+            document.getElementById('sumSub').innerText = '0.00';
+            document.getElementById('sumGst').innerText = '0.00';
+            document.getElementById('sumDisc').innerText = '0.00';
+            document.getElementById('sumGrand').innerText = '0.00';
+            calcChange();
+            return;
+        }
+
+        let html = '', totalQty = 0, subTotal = 0, totalGst = 0;
+        cart.forEach((item, idx) => {
+            const lineTotal = item.price * item.qty;
+            const gstAmt = lineTotal - (lineTotal / (1 + (item.gst / 100)));
+            totalQty += item.qty;
+            subTotal += lineTotal;
+            totalGst += gstAmt;
+
+            html += `
+                <tr>
+                    <td>${idx + 1}</td>
+                    <td><b>${item.name}</b><br><small style="color:#64748b;">${item.code}</small></td>
+                    <td>₹${item.price.toFixed(2)}</td>
+                    <td>${item.gst}%</td>
+                    <td>
+                        <div class="qty-ctrl">
+                            <button onclick="changeQty(${idx}, -1)">-</button>
+                            <span>${item.qty}</span>
+                            <button onclick="changeQty(${idx}, 1)">+</button>
+                        </div>
+                    </td>
+                    <td><b>₹${lineTotal.toFixed(2)}</b></td>
+                    <td><button class="btn btn-red" onclick="delRow(${idx})">✕</button></td>
+                </tr>
+            `;
+        });
+
+        const disc = parseFloat(document.getElementById('discInput').value) || 0;
+        const grand = Math.max(0, subTotal - disc);
+
+        tbody.innerHTML = html;
+        document.getElementById('sumItems').innerText = totalQty;
+        document.getElementById('sumSub').innerText = subTotal.toFixed(2);
+        document.getElementById('sumGst').innerText = totalGst.toFixed(2);
+        document.getElementById('sumDisc').innerText = disc.toFixed(2);
+        document.getElementById('sumGrand').innerText = grand.toFixed(2);
+        calcChange();
+    }
+
+    function calcChange() {
+        const grand = parseFloat(document.getElementById('sumGrand').innerText) || 0;
+        const given = parseFloat(document.getElementById('cashGiven').value) || 0;
+        document.getElementById('changeReturn').innerText = Math.max(0, given - grand).toFixed(2);
+    }
+
+    function completeAndPrint() {
+        if (cart.length === 0) {
+            alert("बिल खाली है! पहले सामान जोड़ें।");
+            return;
+        }
+        document.getElementById('rBillNo').innerText = invoiceNumber;
+        document.getElementById('rDate').innerText = new Date().toLocaleString('hi-IN');
+        document.getElementById('rCust').innerText = document.getElementById('custName').value || "Walk-in Customer";
+        document.getElementById('rPay').innerText = document.getElementById('payMode').value;
+        document.getElementById('rSub').innerText = "₹" + document.getElementById('sumSub').innerText;
+        document.getElementById('rGst').innerText = "₹" + document.getElementById('sumGst').innerText;
+        document.getElementById('rDisc').innerText = "-₹" + document.getElementById('sumDisc').innerText;
+        document.getElementById('rGrand').innerText = "₹" + document.getElementById('sumGrand').innerText;
+
+        document.getElementById('rItems').innerHTML = cart.map(i => `
+            <tr>
+                <td>${i.name.substring(0, 18)}</td>
+                <td class="r-right">${i.qty}</td>
+                <td class="r-right">${i.price}</td>
+                <td class="r-right">${(i.price * i.qty).toFixed(0)}</td>
+            </tr>
+        `).join('');
+        window.print();
+    }
+
+    function renderQuickChips() {
+        document.getElementById('quickChips').innerHTML = Object.entries(catalog).map(([code, p]) => `
+            <div class="quick-chip" onclick="addToCart('${code}', '${p.name.replace(/'/g, "\\'")}', ${p.price}, ${p.gst}, 1)">
+                <b>${p.name}</b>
+                <span>₹${p.price}</span>
+            </div>
+        `).join('');
+    }
+
+    function renderCatalogTable() {
+        document.getElementById('catalogTable').innerHTML = Object.entries(catalog).map(([code, p]) => `
+            <tr>
+                <td><code>${code}</code></td>
+                <td><b>${p.name}</b></td>
+                <td>₹${p.price}</td>
+                <td>${p.gst}%</td>
+            </tr>
+        `).join('');
+    }
+
+    async function saveProductToCatalog() {
+        const code = document.getElementById('catCode').value.trim();
+        const name = document.getElementById('catName').value.trim();
+        const price = parseFloat(document.getElementById('catPrice').value);
+        const gst = parseFloat(document.getElementById('catGst').value) || 0;
+        if (!code || !name || !price) { alert("कृपया सभी जानकारी भरें!"); return; }
+
+        await fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, name, price, gst })
+        });
+        document.getElementById('catCode').value = '';
+        document.getElementById('catName').value = '';
+        document.getElementById('catPrice').value = '';
+        alert("✅ सामान सेव हो गया!");
+    }
+
+    // Mobile Camera Scanner
+    function startCam() {
+        const entered = document.getElementById('mobCodeInput').value.trim();
+        if (entered.length === 4) {
+            pairCode = entered;
+            socket.emit('join-room', pairCode);
+        }
+        if (!qrScanner) qrScanner = new Html5Qrcode("reader");
+        qrScanner.start(
+            { facingMode: camMode },
+            { fps: 12, qrbox: { width: 250, height: 150 } },
+            (text) => {
+                const code = String(text || '').trim();
+                if (!code || code === lastScanned) return;
+                lastScanned = code;
+                setTimeout(() => { lastScanned = ''; }, 2200);
+                beep();
+                socket.emit('product-scanned', { roomCode: pairCode, code });
+                document.getElementById('scanStatus').innerText = "✅ PC (" + pairCode + ") पर भेजा गया: " + code;
+            },
+            () => {}
+        ).then(() => {
+            document.getElementById('scanStatus').innerText = "📷 कैमरा चालू है (Code: " + pairCode + ") - बारकोड सामने लाएं";
+        }).catch(err => {
+            document.getElementById('scanStatus').innerText = "❌ कैमरा एरर: " + err;
+        });
+    }
+
+    function flipCam() {
+        camMode = (camMode === "environment") ? "user" : "environment";
+        if (qrScanner) qrScanner.stop().then(() => startCam()).catch(() => startCam());
+        else startCam();
+    }
+
+    // PC Webcam Scanner
+    function togglePcCam() {
+        const wrap = document.getElementById('pcCamWrap');
+        if (!wrap.classList.contains('hidden')) {
+            stopPcCam();
+            return;
+        }
+        wrap.classList.remove('hidden');
+        if (!pcScanner) pcScanner = new Html5Qrcode("pcReader");
+        pcScanner.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: { width: 240, height: 140 } },
+            (text) => {
+                const code = String(text || '').trim();
+                if (!code || code === lastScanned) return;
+                lastScanned = code;
+                setTimeout(() => { lastScanned = ''; }, 2200);
+                beep();
+                processBarcode(code);
+            },
+            () => {}
+        ).catch(err => alert("PC कैमरा नहीं मिला: " + err));
+    }
+
+    function stopPcCam() {
+        document.getElementById('pcCamWrap').classList.add('hidden');
+        if (pcScanner) pcScanner.stop().catch(() => {});
+    }
+
+    function beep() {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(950, ctx.currentTime);
+            osc.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.12);
+        } catch (e) {}
+    }
+</script>
+</body>
+</html>
