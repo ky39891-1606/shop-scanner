@@ -30,7 +30,7 @@ input{background:#0b1929;border:1px solid #3a5069;border-radius:9px;color:white;
 <main class="desktop" id="desktop">
 <section class="cart">
  <div class="carthead"><div><h2>Live Billing</h2><div class="sub">स्कैन किए गए सामान का बिल</div></div><span class="pill" id="itemCount">0 ITEMS</span></div>
- <div class="tablewrap"><table><thead><tr><th>Product / Details</th><th>Rate</th><th>Qty</th><th>Discount</th><th>Net Amount</th><th></th></tr></thead><tbody id="cartBody"><tr><td colspan="6"><div class="empty">📦<strong>बिल अभी खाली है</strong>किसी भी सपोर्टेड प्रोडक्ट का Barcode स्कैन करें</div></td></tr></tbody></table></div>
+ <div class="tablewrap"><table><thead><tr><th>Product / Details</th><th>Rate</th><th>Qty</th><th>Discount</th><th>Net Amount</th><th></th></tr></thead><tbody id="cartBody"><tr><td colspan="6"><div class="empty">📦<strong>बिल अभी खाली है</strong>Barcode स्कैन करें — प्रोडक्ट ऑनलाइन मिला तो जानकारी आएगी</div></td></tr></tbody></table></div>
 </section>
 <aside class="side">
  <div class="pair"><div class="pairtitle">CONNECT MOBILE SCANNER</div><div class="pairqr" id="pairQr"></div><div class="pairhint">मोबाइल में यही पेज खोलें और<br>“कंप्यूटर से कनेक्ट” स्कैनर चुनें</div><div style="font-size:10px;color:#19d38a;margin-top:8px" id="peerLabel">कनेक्शन तैयार हो रहा है…</div></div>
@@ -53,15 +53,14 @@ input{background:#0b1929;border:1px solid #3a5069;border-radius:9px;color:white;
 <div id="printarea"></div>
 
 <script>
-const defaultDB={
- "8901058000290":{name:"Maggi Noodles 70g",info:"Instant noodles • 70 g",price:14,discount:0},
- "8901491101837":{name:"Lay's Magic Masala 50g",info:"Potato chips • 50 g",price:20,discount:0},
- "8901719110016":{name:"Parle-G Biscuits 100g",info:"Glucose biscuits • 100 g",price:10,discount:0},
- "8901262010023":{name:"Amul Taaza Milk 500ml",info:"Toned milk • 500 ml",price:28,discount:0},
- "ITEM101":{name:"Tata Salt 1kg",info:"Iodised salt • 1 kg",price:28,discount:0},
- "ITEM102":{name:"Atta 5kg",info:"Wheat flour • 5 kg",price:245,discount:0}
-};
-let db=JSON.parse(localStorage.getItem('sm_db')||'null')||defaultDB,cart=[],peer=null,conn=null,scanner=null,lastCode='',lastAt=0,unknown='',method='CASH',flash=false,lookupBusy=false;
+// कोई डेमो/नमूना प्रोडक्ट या मनमाना दाम पहले से सेव नहीं है।
+// पुराने वर्जन से आए उदाहरण वाले आइटम भी पहली बार खुलने पर हटाए जाते हैं।
+let db={};
+try{db=JSON.parse(localStorage.getItem('sm_db')||'{}')||{};}catch(e){db={};}
+['8901058000290','8901491101837','8901719110016','8901262010023','ITEM101','ITEM102'].forEach(k=>delete db[k]);
+Object.keys(db).forEach(k=>{const n=String(db[k]?.name||'').toLowerCase();if(/maggi noodles|lay.?s magic masala|parle.?g biscuits|amul taaza milk|tata salt 1kg|atta 5kg|bisleri/.test(n))delete db[k];});
+localStorage.setItem('sm_db',JSON.stringify(db));
+let cart=[],peer=null,conn=null,scanner=null,lastCode='',lastAt=0,unknown='',method='CASH',flash=false,lookupBusy=false;
 let sales=JSON.parse(localStorage.getItem('sm_sales')||'[]');
 const money=n=>'₹'+Number(n||0).toFixed(2);
 function isMobile(){return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||innerWidth<700}
@@ -107,8 +106,10 @@ function startScanner(){
  scanner.start({facingMode:'environment'},{fps:15,qrbox:{width:280,height:190},aspectRatio:1.4},decoded=>{
   let now=Date.now();if(decoded===lastCode&&now-lastAt<1800)return;lastCode=decoded;lastAt=now;
   if(decoded.startsWith('SMARTMARTPAIR:')){connectPC(decoded.slice('SMARTMARTPAIR:'.length));return;}
-  if(conn&&conn.open){conn.send({type:'SCAN',code:decoded});navigator.vibrate?.(80);document.getElementById('mobStatus').textContent='✓ भेजा गया: '+decoded;beep();}
-  else document.getElementById('mobStatus').textContent='कैमरा तैयार होते ही सामान स्कैन करें — मोबाइल पर बिल अपने आप बनेगा।';
+  // मोबाइल पर स्कैन होते ही मोबाइल का अपना बिल बनाएं; PC लिंक वैकल्पिक है।
+  receiveScan(decoded);
+  if(conn&&conn.open){conn.send({type:'SCAN',code:decoded});navigator.vibrate?.(80);}
+  else navigator.vibrate?.(80);
  }).catch(e=>{scanner=null;document.getElementById('mobStatus').textContent='कैमरा चालू नहीं हुआ। HTTPS लिंक और Camera Permission जाँचें।';});
 }
 async function receiveScan(raw){
@@ -147,7 +148,7 @@ async function receiveScan(raw){
   }
  }catch(e){console.log('Product lookup failed',e)}
  if(foundName){document.getElementById('newName').value=foundName;document.getElementById('newInfo').value=foundInfo;if(suggestedMRP)document.getElementById('newPrice').value=suggestedMRP;status.textContent='✓ ऑनलाइन जानकारी मिली। MRP/कीमत उपलब्ध हो तो सुझाव भरा गया है; दुकान का वास्तविक रेट जाँच लें।';setTimeout(()=>document.getElementById('newPrice').focus(),120);}
- else status.textContent='इस कोड का नाम ऑनलाइन नहीं मिला। नाम, दुकान का रेट और डिस्काउंट भरकर सेव करें।';
+ else status.textContent='इस कोड का नाम ऑनलाइन नहीं मिला। नाम और दुकान का सही रेट भरकर सेव करें। कोई अनुमानित कीमत अपने-आप नहीं जोड़ी जाएगी।';
  lookupBusy=false;
 }
 function connectPC(id){
@@ -182,7 +183,7 @@ function saveNew(){
 function totals(){let qty=cart.reduce((a,i)=>a+i.qty,0),sub=cart.reduce((a,i)=>a+i.qty*i.price,0),productDiscount=cart.reduce((a,i)=>a+i.qty*i.price*(i.discount||0)/100,0),extra=Math.max(0,Number(document.getElementById('discount')?.value||0));return{qty,sub,productDiscount,extra,total:Math.max(0,sub-productDiscount-extra)}}
 function render(){
  let t=totals();document.getElementById('itemCount').textContent=t.qty+' ITEMS';document.getElementById('qtySum').textContent=t.qty;document.getElementById('subSum').textContent=money(t.sub);document.getElementById('productDiscount').textContent=money(t.productDiscount);document.getElementById('grand').textContent=money(t.total);document.getElementById('mobileGrand').textContent=money(t.total);document.getElementById('mobileCount').textContent=t.qty+' items';
- let body=document.getElementById('cartBody');body.innerHTML=cart.length?cart.map((i,n)=>{let line=i.qty*i.price,disc=line*(i.discount||0)/100,net=line-disc;return `<tr><td><div class="itemname">${esc(i.name)}</div><div class="code">${esc(i.info||'')}${i.info?' • ':''}${esc(i.code)}</div></td><td>${money(i.price)}</td><td><div class="qty"><button onclick="changeQty(${n},-1)">−</button><b>${i.qty}</b><button onclick="changeQty(${n},1)">+</button></div></td><td>${i.discount?`<span style="color:var(--green)">${i.discount}% / −${money(disc)}</span>`:'—'}</td><td><b>${money(net)}</b></td><td><button class="remove" onclick="removeItem(${n})">×</button></td></tr>`}).join(''):'<tr><td colspan="6"><div class="empty">📦<strong>बिल अभी खाली है</strong>किसी भी सपोर्टेड प्रोडक्ट का Barcode स्कैन करें</div></td></tr>';
+ let body=document.getElementById('cartBody');body.innerHTML=cart.length?cart.map((i,n)=>{let line=i.qty*i.price,disc=line*(i.discount||0)/100,net=line-disc;return `<tr><td><div class="itemname">${esc(i.name)}</div><div class="code">${esc(i.info||'')}${i.info?' • ':''}${esc(i.code)}</div></td><td>${money(i.price)}</td><td><div class="qty"><button onclick="changeQty(${n},-1)">−</button><b>${i.qty}</b><button onclick="changeQty(${n},1)">+</button></div></td><td>${i.discount?`<span style="color:var(--green)">${i.discount}% / −${money(disc)}</span>`:'—'}</td><td><b>${money(net)}</b></td><td><button class="remove" onclick="removeItem(${n})">×</button></td></tr>`}).join(''):'<tr><td colspan="6"><div class="empty">📦<strong>बिल अभी खाली है</strong>Barcode स्कैन करें — प्रोडक्ट ऑनलाइन मिला तो जानकारी आएगी</div></td></tr>';
  document.getElementById('mobileItems').innerHTML=cart.length?cart.map(i=>`<div class="recentitem"><span>${esc(i.name)} × ${i.qty}<small style="display:block;color:var(--muted)">${i.discount||0}% discount</small></span><b>${money(i.qty*i.price*(1-(i.discount||0)/100))}</b></div>`).join(''):'<div class="muted" style="text-align:center;padding:18px">अभी कोई सामान स्कैन नहीं हुआ</div>';
  if(conn&&conn.open){const t2=totals();conn.send({type:'BILL',items:cart.map(i=>({name:i.name,qty:i.qty,price:i.price,discount:i.discount||0,info:i.info||''})),total:t2.total,qty:t2.qty,last:cart[0]?.name||''});}
 }
