@@ -114,42 +114,46 @@ function startScanner(){
 }
 async function receiveScan(raw){
  const code=String(raw||'').trim();if(!code||lookupBusy)return;beep();
- // QR में product data मौजूद हो तो इंटरनेट की जरूरत नहीं
+ // QR में product data मौजूद हो तो उसे सीधे इस्तेमाल करें
  try{const q=JSON.parse(code);const qName=q.name||q.product||q.product_name;const qPrice=Number(q.price||q.rate||q.mrp);if(qName&&Number.isFinite(qPrice)&&qPrice>=0){add(String(q.barcode||q.code||code),qName,qPrice,Number(q.discount||0),q.info||q.description||'QR Product');return;}}catch(e){}
- // 1. दुकान की लोकल सेव लिस्ट
- const p=db[code];if(p){add(code,p.name,p.price,p.discount||0,p.info||'');return;}
- // 2. अनजान कोड: इंटरनेट से नाम/ब्रांड खोजें, फिर दुकान का रेट भरवाएं
+ const saved=db[code];if(saved){add(code,saved.name,saved.price,saved.discount||0,saved.info||'');return;}
+ if(!/^\d{8,14}$/.test(code)){showUnknown(code,'यह बारकोड नंबर जैसा नहीं लग रहा।');return;}
  unknown=code;lookupBusy=true;
  const status=document.getElementById('lookupStatus');
  document.getElementById('unknownCode').textContent='स्कैन कोड: '+code;
- document.getElementById('newName').value='';document.getElementById('newInfo').value='';document.getElementById('newPrice').value='';document.getElementById('newDiscount').value='0';document.getElementById('openMrpKey').value=localStorage.getItem('sm_openmrp_key')||'';
- status.textContent='🔍 इंटरनेट पर प्रोडक्ट खोज रहे हैं…';document.getElementById('newProduct').style.display='flex';
- if(conn&&conn.open)conn.send({type:'STATUS',message:'🔍 '+code+' का प्रोडक्ट नाम खोज रहे हैं…'});
+ document.getElementById('newName').value='';document.getElementById('newInfo').value='';document.getElementById('newPrice').value='';document.getElementById('newDiscount').value='0';
+ document.getElementById('newProduct').style.display='none';
+ if(isMobile())document.getElementById('mobStatus').textContent='🔍 बारकोड '+code+' की ऑनलाइन जानकारी खोज रहे हैं…';
  let foundName='',foundInfo='',suggestedMRP='';
- try{
-  if(/^\d{8,14}$/.test(code)){
-   // 1) India product registry (API key is optional; user can add their own free key)
-   const mrpKey=(localStorage.getItem('sm_openmrp_key')||'').trim();
-   if(mrpKey){try{
-    const r=await fetch('https://api.openmrp.in/v1/product/'+encodeURIComponent(code),{headers:{'X-Api-Key':mrpKey}});
-    if(r.ok){const d=await r.json(),x=d.product||d.data||d;
-     foundName=x.name||x.product_name||x.title||foundName;
-     foundInfo=[x.brand,x.pack_size||x.packSize||x.quantity,x.category].filter(Boolean).join(' • ');
-     const m=Number(x.mrp||x.mrp_inr||x.price);if(Number.isFinite(m)&&m>0)suggestedMRP=String(m);
-    }
-   }catch(e){console.log('OpenMRP lookup failed',e)}}
-   // 2) Open Food Facts global catalogue: product identity, brand, pack, image/category
-   if(!foundName){try{
-    const r=await fetch('https://world.openfoodfacts.org/api/v3/product/'+encodeURIComponent(code)+'.json?fields=product_name,product_name_en,brands,quantity,categories,image_url');
-    if(r.ok){const d=await r.json(),x=d.product||{};if(d.status===1){const brand=x.brands?x.brands.split(',')[0].trim():'';const name=x.product_name||x.product_name_en||'';foundName=(`${brand} ${name} ${x.quantity||''}`).trim();foundInfo=[x.categories].filter(Boolean).join(' • ');}}
-   }catch(e){console.log('Open Food Facts lookup failed',e)}}
-   // 3) UPCitemdb fallback; recorded prices are reference-only and may be non-Indian/outdated
-   try{const r=await fetch('https://api.upcitemdb.com/prod/trial/lookup?upc='+encodeURIComponent(code));if(r.ok){const d=await r.json(),x=d.items&&d.items[0];if(x){foundName=foundName||x.title||'';foundInfo=[foundInfo,x.brand,x.weight,x.category].filter(Boolean).join(' • ');if(!suggestedMRP&&x.currency==='INR'&&Number(x.lowest_recorded_price)>0)suggestedMRP=String(x.lowest_recorded_price);}}}catch(e){console.log('UPCitemdb lookup failed',e)}
-  }
- }catch(e){console.log('Product lookup failed',e)}
- if(foundName){document.getElementById('newName').value=foundName;document.getElementById('newInfo').value=foundInfo;if(suggestedMRP)document.getElementById('newPrice').value=suggestedMRP;status.textContent='✓ ऑनलाइन जानकारी मिली। MRP/कीमत उपलब्ध हो तो सुझाव भरा गया है; दुकान का वास्तविक रेट जाँच लें।';setTimeout(()=>document.getElementById('newPrice').focus(),120);}
- else status.textContent='इस कोड का नाम ऑनलाइन नहीं मिला। नाम और दुकान का सही रेट भरकर सेव करें। कोई अनुमानित कीमत अपने-आप नहीं जोड़ी जाएगी।';
+ const getJson=async(url,headers={})=>{const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),6500);try{const r=await fetch(url,{headers,signal:controller.signal,cache:'no-store'});if(!r.ok)return null;return await r.json()}finally{clearTimeout(timer)}};
+ const setName=(v)=>{if(!foundName&&v)foundName=String(v).trim()};
+ const setPrice=(v)=>{const n=Number(v);if(!suggestedMRP&&Number.isFinite(n)&&n>0)suggestedMRP=String(n)};
+ // 1) India MRP registry (requires user's optional API key)
+ const mrpKey=(localStorage.getItem('sm_openmrp_key')||'').trim();
+ if(mrpKey){try{const d=await getJson('https://api.openmrp.in/v1/product/'+encodeURIComponent(code),{'X-Api-Key':mrpKey});if(d){const x=d.product||d.data||d;setName(x.name||x.product_name||x.title);foundInfo=[x.brand,x.pack_size||x.packSize||x.quantity,x.category].filter(Boolean).join(' • ');setPrice(x.mrp||x.mrp_inr)}}catch(e){console.log('OpenMRP lookup:',e.message)}}
+ // 2) Try multiple public Open Products Facts catalogues (food, beauty, pet food, general products)
+ const catalogues=['https://world.openfoodfacts.org','https://world.openbeautyfacts.org','https://world.openproductsfacts.org','https://world.openpetfoodfacts.org'];
+ for(const base of catalogues){if(foundName)break;try{const d=await getJson(base+'/api/v3/product/'+encodeURIComponent(code)+'.json?fields=product_name,product_name_en,brands,quantity,categories,image_url,product_quantity,product_quantity_unit');const x=d?.product||{};if(d?.status===1){const brand=x.brands?x.brands.split(',')[0].trim():'';setName([brand,x.product_name||x.product_name_en,x.quantity||((x.product_quantity&&x.product_quantity_unit)?x.product_quantity+' '+x.product_quantity_unit:'')].filter(Boolean).join(' '));foundInfo=[x.categories].filter(Boolean).join(' • ')}}catch(e){console.log('Catalogue lookup:',base,e.message)}}
+ // 3) UPCitemdb is a broader fallback; its prices are not assumed to be Indian shop prices
+ try{const d=await getJson('https://api.upcitemdb.com/prod/trial/lookup?upc='+encodeURIComponent(code));const x=d?.items?.[0];if(x){setName(x.title);foundInfo=[foundInfo,x.brand,x.weight,x.category].filter(Boolean).join(' • ');if(x.currency==='INR')setPrice(x.lowest_recorded_price)}}catch(e){console.log('UPCitemdb lookup:',e.message)}
  lookupBusy=false;
+ if(foundName){
+  document.getElementById('newName').value=foundName;document.getElementById('newInfo').value=foundInfo;
+  if(suggestedMRP)document.getElementById('newPrice').value=suggestedMRP;
+  status.textContent='✓ ऑनलाइन प्रोडक्ट मिला: नाम/ब्रांड/वजन अपने-आप भरे गए। '+(suggestedMRP?'कीमत का ऑनलाइन संकेत मिला है—दुकान का रेट जाँच लें।':'कीमत डेटाबेस में नहीं मिली; केवल सही दुकान का रेट भरें।');
+  document.getElementById('newProduct').style.display='flex';
+  if(isMobile())document.getElementById('mobStatus').textContent='✓ '+foundName+' मिला। कीमत जाँचकर सेव करें।';
+ }else{
+  showUnknown(code,'इस बारकोड का रिकॉर्ड उपलब्ध कैटलॉग में नहीं मिला। नाम और दुकान का सही रेट भरें।');
+ }
+}
+function showUnknown(code,message){
+ unknown=code;lookupBusy=false;
+ document.getElementById('unknownCode').textContent='स्कैन कोड: '+code;
+ document.getElementById('newName').value='';document.getElementById('newInfo').value='';document.getElementById('newPrice').value='';document.getElementById('newDiscount').value='0';
+ document.getElementById('lookupStatus').textContent=message;
+ document.getElementById('newProduct').style.display='flex';
+ if(isMobile())document.getElementById('mobStatus').textContent='ऑनलाइन रिकॉर्ड नहीं मिला — नाम और कीमत भरें।';
 }
 function connectPC(id){
  if(!peer){document.getElementById('mobStatus').textContent='मोबाइल की वायरलेस सेवा अभी तैयार नहीं है। पेज रीफ्रेश करें।';return}
