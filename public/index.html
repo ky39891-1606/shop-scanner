@@ -36,20 +36,20 @@ input{background:#0b1929;border:1px solid #3a5069;border-radius:9px;color:white;
  <div class="pair"><div class="pairtitle">CONNECT MOBILE SCANNER</div><div class="pairqr" id="pairQr"></div><div class="pairhint">मोबाइल में यही पेज खोलें और<br>“कंप्यूटर से कनेक्ट” स्कैनर चुनें</div><div style="font-size:10px;color:#19d38a;margin-top:8px" id="peerLabel">कनेक्शन तैयार हो रहा है…</div></div>
  <div class="summary"><h2>Bill Summary</h2><div class="sumrow"><span>कुल सामान</span><b id="qtySum">0</b></div><div class="sumrow"><span>Subtotal</span><b id="subSum">₹0.00</b></div><div class="sumrow"><span>Product Discount</span><b id="productDiscount">₹0.00</b></div><div class="sumrow"><span>Extra Discount (₹)</span><input id="discount" type="number" min="0" value="0" style="width:90px;text-align:right;padding:7px" oninput="render()"></div><div class="total"><span>GRAND TOTAL</span><strong id="grand">₹0.00</strong></div></div>
  <button class="green pay" onclick="openPayment()">PAY NOW&nbsp; →</button>
- <div class="footactions"><button class="ghost" onclick="dailyReport()">Daily Report</button><button class="ghost" onclick="clearBill()">Clear Bill</button></div>
+ <div class="footactions"><button class="ghost" onclick="dailyReport()">Daily Report</button><button class="ghost" onclick="showHistory()">Bill History</button><button class="ghost" onclick="clearBill()">Clear Bill</button></div>
 </aside>
 </main>
 
 <main class="mobile" id="mobile">
  <div class="mobhead"><div><b>SMART MART</b><br><small>Scan • Bill • Payment</small></div><span class="pill" id="mobileState">NOT CONNECTED</span></div>
  <section class="scanbox"><div class="scanlabel"><b>📷 Product Scanner</b><span>LIVE CAMERA</span></div><div id="reader"></div><div class="mobstatus" id="mobStatus">कैमरा तैयार होते ही सामान स्कैन करें — मोबाइल पर बिल अपने आप बनेगा।</div><div class="flashrow"><button class="ghost" onclick="toggleFlash()">⚡ Flashlight</button><button class="ghost" onclick="restartScanner()">↻ Restart Camera</button></div></section>
- <section class="recent"><div class="recenthead"><span>इस बिल में जोड़े गए सामान</span><span id="mobileCount">0 items</span></div><div id="mobileItems"><div class="muted" style="text-align:center;padding:18px">अभी कोई सामान स्कैन नहीं हुआ</div></div></section>
- <div class="mobtotal"><span>कुल बिल</span><strong id="mobileGrand">₹0.00</strong></div><button class="green mobpay" onclick="openPayment()">PAY NOW →</button>
+ <section class="recent" style="display:none"><div class="recenthead"><span>इस बिल में जोड़े गए सामान</span><span id="mobileCount">0 items</span></div><div id="mobileItems"><div class="muted" style="text-align:center;padding:18px">अभी कोई सामान स्कैन नहीं हुआ</div></div></section>
+ <div class="mobtotal" style="display:none"><span>कुल बिल</span><strong id="mobileGrand">₹0.00</strong></div>
 </main>
 
 <div class="modal" id="payModal"><div class="dialog"><h3>Payment</h3><div class="muted">पेमेंट का तरीका चुनें</div><div class="amount" id="payAmount">₹0.00</div><div class="methods"><button class="method active" onclick="chooseMethod(this,'CASH')">💵<br>Cash</button><button class="method" onclick="chooseMethod(this,'UPI')">▦<br>Online</button><button class="method" onclick="chooseMethod(this,'CARD')">💳<br>Card</button></div><div class="upiwrap" id="upiWrap"><b>SCAN & PAY</b><div class="upiqr" id="upiQr"></div><div id="upiAmount" style="font-weight:900;font-size:22px"></div><small>पेमेंट अपने UPI ऐप में पूरा करें</small><div class="upiwave"></div></div><div id="cashNote" class="muted">Cash / Card पेमेंट मिलने के बाद Confirm करें।</div><div class="dialogactions"><button class="ghost" onclick="closePayment()">Cancel</button><button class="green" onclick="finishPayment()">Confirm & Print</button></div></div></div>
 <div class="modal" id="reportModal"><div class="dialog"><h3>आज का हिसाब</h3><div id="reportContent" class="muted" style="line-height:2"></div><div class="dialogactions"><button class="green" onclick="document.getElementById('reportModal').style.display='none'">Close</button></div></div></div>
-<div class="modal" id="newProduct"><div class="dialog"><h3>नया सामान</h3><div class="muted" id="unknownCode"></div><div class="field"><label>Product Name</label><input id="newName" placeholder="सामान का नाम"></div><div class="field"><label>Brand / Information</label><input id="newInfo" placeholder="ब्रांड, वजन या अन्य जानकारी"></div><div class="muted" style="margin:8px 0">India MRP lookup के लिए OpenMRP API key (वैकल्पिक) <a href="https://openmrp.in/developers" target="_blank" rel="noopener" style="color:#65a6ff">यहाँ से प्राप्त करें</a></div><div class="field"><input id="openMrpKey" placeholder="OpenMRP API key (optional)"></div><div class="field"><label>Price (₹) — दुकान का वास्तविक रेट</label><input id="newPrice" type="number" min="0" step="0.01" placeholder="कीमत"></div><div class="field"><label>Product Discount (%)</label><input id="newDiscount" type="number" min="0" max="100" step="0.1" value="0"></div><div class="muted" id="lookupStatus" style="line-height:1.5"></div><div class="dialogactions"><button class="ghost" onclick="document.getElementById('newProduct').style.display='none'">Cancel</button><button class="green" onclick="saveNew()">Save & Add</button></div></div></div>
+<div class="modal" id="historyModal"><div class="dialog"><h3>बिल हिस्ट्री</h3><div id="historyContent" class="muted" style="line-height:1.7;max-height:55vh;overflow:auto"></div><div class="dialogactions"><button class="green" onclick="document.getElementById('historyModal').style.display='none'">Close</button></div></div></div><div class="modal" id="newProduct"><div class="dialog"><h3>नया सामान</h3><div class="muted" id="unknownCode"></div><div class="field"><label>Product Name</label><input id="newName" placeholder="सामान का नाम"></div><div class="field"><label>Brand / Information</label><input id="newInfo" placeholder="ब्रांड, वजन या अन्य जानकारी"></div><div class="muted" style="margin:8px 0">India MRP lookup के लिए OpenMRP API key (वैकल्पिक) <a href="https://openmrp.in/developers" target="_blank" rel="noopener" style="color:#65a6ff">यहाँ से प्राप्त करें</a></div><div class="field"><input id="openMrpKey" placeholder="OpenMRP API key (optional)"></div><div class="field"><label>Price (₹) — दुकान का वास्तविक रेट</label><input id="newPrice" type="number" min="0" step="0.01" placeholder="कीमत"></div><div class="field"><label>खरीद कीमत / Cost Price (₹) — लाभ-हानि के लिए</label><input id="newCost" type="number" min="0" step="0.01" placeholder="वैकल्पिक: खरीद कीमत"></div><div class="field"><label>Product Discount (%)</label><input id="newDiscount" type="number" min="0" max="100" step="0.1" value="0"></div><div class="muted" id="lookupStatus" style="line-height:1.5"></div><div class="dialogactions"><button class="ghost" onclick="document.getElementById('newProduct').style.display='none'">Cancel</button><button class="green" onclick="saveNew()">Save & Add</button></div></div></div>
 <div id="printarea"></div>
 
 <script>
@@ -81,8 +81,7 @@ function startPC(){
    c.on('open',()=>{setConnected(true);document.getElementById('peerLabel').textContent='मोबाइल सफलतापूर्वक कनेक्ट हो गया';render()});
    c.on('data',d=>{
     if(!d)return;
-    if(d.type==='ITEM'){add(d.code,d.name,d.price,d.discount||0,d.info||'',true);}
-    else if(d.type==='SCAN'){receiveScan(d.code);}
+    if(d.type==='SCAN'){receiveScan(d.code);}
    });
    c.on('close',()=>{setConnected(false);document.getElementById('peerLabel').textContent='मोबाइल डिस्कनेक्ट हुआ — QR अभी भी स्कैन कर सकते हैं'});
    c.on('error',e=>{document.getElementById('peerLabel').textContent='डेटा कनेक्शन में समस्या: '+(e.message||'फिर कोशिश करें')});
@@ -97,8 +96,8 @@ function startPC(){
 function setConnected(on){document.getElementById('connDot').classList.toggle('on',on);document.getElementById('connText').textContent=on?'मोबाइल कनेक्टेड':'मोबाइल का इंतज़ार';}
 function startPhone(){
  // मोबाइल बिलिंग कंप्यूटर कनेक्शन के बिना भी शुरू होनी चाहिए
- document.getElementById('mobileState').textContent='MOBILE BILLING';
- document.getElementById('mobStatus').textContent='✓ मोबाइल बिलिंग तैयार — प्रोडक्ट स्कैन करें';
+ document.getElementById('mobileState').textContent='SCANNER ONLY';
+ document.getElementById('mobStatus').textContent='मोबाइल केवल स्कैन करेगा। बिल कंप्यूटर पर बनेगा।';
  startScanner();
  // कंप्यूटर से वायरलेस कनेक्शन वैकल्पिक है, अनिवार्य नहीं
  if(window.Peer){try{peer=new Peer(undefined,{host:'0.peerjs.com',port:443,path:'/',secure:true,debug:0});peer.on('error',e=>console.log('Optional PC link:',e));}catch(e){console.log(e)}}
@@ -110,10 +109,13 @@ function startScanner(){
  scanner.start({facingMode:'environment'},{fps:15,qrbox:{width:280,height:190},aspectRatio:1.4},decoded=>{
   let now=Date.now();if(decoded===lastCode&&now-lastAt<1800)return;lastCode=decoded;lastAt=now;
   if(decoded.startsWith('SMARTMARTPAIR:')){connectPC(decoded.slice('SMARTMARTPAIR:'.length));return;}
-  // मोबाइल पर स्कैन होते ही मोबाइल का अपना बिल बनाएं; PC लिंक वैकल्पिक है।
-  // मोबाइल पहले स्कैन और प्रोडक्ट पुष्टि करेगा। पूरा आइटम सेव होने पर add() कंप्यूटर को भेजेगा।
-  // कच्चा बारकोड कंप्यूटर को नहीं भेजते, वरना कंप्यूटर अलग से कीमत पूछेगा।
-  receiveScan(decoded);
+  // मोबाइल केवल स्कैनर है; बिल और प्रोडक्ट पुष्टि कंप्यूटर पर होगी।
+  if(conn && conn.open){
+    conn.send({type:'SCAN',code:decoded});
+    document.getElementById('mobStatus').textContent='✓ बारकोड कंप्यूटर को भेज दिया गया';
+  }else{
+    document.getElementById('mobStatus').textContent='पहले कंप्यूटर से कनेक्ट करें। बिल केवल कंप्यूटर पर बनेगा।';
+  }
   navigator.vibrate?.(80);
  }).catch(e=>{scanner=null;document.getElementById('mobStatus').textContent='कैमरा चालू नहीं हुआ। HTTPS लिंक और Camera Permission जाँचें।';});
 }
@@ -163,12 +165,12 @@ async function fetchProductFromInternet(barcode){
 async function receiveScan(raw){
  const code=String(raw||'').trim();if(!code||lookupBusy)return;beep();
  try{const q=JSON.parse(code);const qName=q.name||q.product||q.product_name;const qPrice=Number(q.price||q.rate||q.mrp);if(qName&&Number.isFinite(qPrice)&&qPrice>=0){add(String(q.barcode||q.code||code),qName,qPrice,Number(q.discount||0),q.info||q.description||'QR Product');return;}}catch(e){}
- const saved=db[code];if(saved){add(code,saved.name,saved.price,saved.discount||0,saved.info||'');return;}
+ const saved=db[code];if(saved){add(code,saved.name,saved.price,saved.discount||0,saved.info||'',false,saved.cost||0);return;}
  if(!/^\d{8,14}$/.test(code)){showUnknown(code,'यह बारकोड नंबर जैसा नहीं लग रहा।');return;}
  unknown=code;lookupBusy=true;
  const status=document.getElementById('lookupStatus');
  document.getElementById('unknownCode').textContent='स्कैन कोड: '+code;
- document.getElementById('newName').value='';document.getElementById('newInfo').value='';document.getElementById('newPrice').value='';document.getElementById('newDiscount').value='0';
+ document.getElementById('newName').value='';document.getElementById('newInfo').value='';document.getElementById('newPrice').value='';if(document.getElementById('newCost'))document.getElementById('newCost').value='';document.getElementById('newDiscount').value='0';
  document.getElementById('newProduct').style.display='none';
  if(isMobile())document.getElementById('mobStatus').textContent='🌐 चार ऑनलाइन प्रोडक्ट कैटलॉग में एक साथ खोज रहे हैं…';
  status.textContent='🌐 इंटरनेट पर प्रोडक्ट खोज रहे हैं…';
@@ -188,7 +190,7 @@ async function receiveScan(raw){
 function showUnknown(code,message){
  unknown=code;lookupBusy=false;
  document.getElementById('unknownCode').textContent='स्कैन कोड: '+code;
- document.getElementById('newName').value='';document.getElementById('newInfo').value='';document.getElementById('newPrice').value='';document.getElementById('newDiscount').value='0';
+ document.getElementById('newName').value='';document.getElementById('newInfo').value='';document.getElementById('newPrice').value='';if(document.getElementById('newCost'))document.getElementById('newCost').value='';document.getElementById('newDiscount').value='0';
  document.getElementById('lookupStatus').textContent=message;
  document.getElementById('newProduct').style.display='flex';
  if(isMobile())document.getElementById('mobStatus').textContent='ऑनलाइन रिकॉर्ड नहीं मिला — नाम और कीमत भरें।';
@@ -212,8 +214,8 @@ function connectPC(id){
  conn.on('error',e=>{clearTimeout(timeout);document.getElementById('mobStatus').textContent='कनेक्शन असफल: '+(e.message||'दोनों डिवाइस का इंटरनेट जाँचें')});
  conn.on('close',()=>{clearTimeout(timeout);opened=false;document.getElementById('mobileState').textContent='NOT CONNECTED';document.getElementById('mobStatus').textContent='कनेक्शन टूट गया। कंप्यूटर QR फिर स्कैन करें।'});
 }
-function add(code,name,price,discount=0,info='',fromRemote=false){
- let x=cart.find(i=>i.code===code);if(x)x.qty++;else cart.unshift({code,name,info,price:Number(price),discount:Number(discount)||0,qty:1});
+function add(code,name,price,discount=0,info='',fromRemote=false,cost=0){
+ let x=cart.find(i=>i.code===code);if(x)x.qty++;else cart.unshift({code,name,info,price:Number(price),cost:Number(cost)||Number(db[code]?.cost)||0,discount:Number(discount)||0,qty:1});
  render();
  // मोबाइल पर सेव हुआ पूरा प्रोडक्ट कंप्यूटर को भेजें; कंप्यूटर इसे सीधे बिल में जोड़ेगा।
  if(!fromRemote&&isMobile()&&conn&&conn.open){
@@ -224,9 +226,9 @@ function add(code,name,price,discount=0,info='',fromRemote=false){
 }
 function saveNew(){
  const apiKey=(document.getElementById('openMrpKey')?.value||'').trim();if(apiKey)localStorage.setItem('sm_openmrp_key',apiKey);
- let name=document.getElementById('newName').value.trim(),info=document.getElementById('newInfo').value.trim(),price=Number(document.getElementById('newPrice').value),discount=Number(document.getElementById('newDiscount').value||0);
+ let name=document.getElementById('newName').value.trim(),info=document.getElementById('newInfo').value.trim(),price=Number(document.getElementById('newPrice').value),cost=Number(document.getElementById('newCost')?.value||0),discount=Number(document.getElementById('newDiscount').value||0);
  if(!name||document.getElementById('newPrice').value===''||!Number.isFinite(price)||price<0||!Number.isFinite(discount)||discount<0||discount>100){alert('नाम, सही कीमत और 0 से 100 के बीच डिस्काउंट भरें');return}
- db[unknown]={name,info,price,discount};localStorage.setItem('sm_db',JSON.stringify(db));document.getElementById('newProduct').style.display='none';add(unknown,name,price,discount,info);
+ db[unknown]={name,info,price,cost,discount};localStorage.setItem('sm_db',JSON.stringify(db));document.getElementById('newProduct').style.display='none';add(unknown,name,price,discount,info,false,cost);
 }
 function totals(){let qty=cart.reduce((a,i)=>a+i.qty,0),sub=cart.reduce((a,i)=>a+i.qty*i.price,0),productDiscount=cart.reduce((a,i)=>a+i.qty*i.price*(i.discount||0)/100,0),extra=Math.max(0,Number(document.getElementById('discount')?.value||0));return{qty,sub,productDiscount,extra,total:Math.max(0,sub-productDiscount-extra)}}
 function render(){
@@ -238,10 +240,11 @@ function render(){
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function changeQty(n,d){cart[n].qty+=d;if(cart[n].qty<=0)cart.splice(n,1);render()}function removeItem(n){cart.splice(n,1);render()}function clearBill(){if(!cart.length)return;if(confirm('वर्तमान बिल साफ करें?')){cart=[];document.getElementById('discount').value=0;render()}}
 function openPayment(){if(!cart.length){alert('पहले सामान स्कैन करें');return}document.getElementById('payAmount').textContent=money(totals().total);document.getElementById('payModal').style.display='flex';chooseMethod(document.querySelector('.method'),'CASH')}
-function chooseMethod(btn,m){method=m;document.querySelectorAll('.method').forEach(x=>x.classList.remove('active'));btn.classList.add('active');let upi=document.getElementById('upiWrap');document.getElementById('cashNote').style.display=m==='UPI'?'none':'block';upi.style.display=m==='UPI'?'block':'none';if(m==='UPI'){document.getElementById('upiQr').innerHTML='';let amount=totals().total;let upiId=localStorage.getItem('sm_upi')||'YOUR-UPI-ID@bank';let uri=`upi://pay?pa=${encodeURIComponent(upiId)}&pn=SMART%20MART&am=${amount.toFixed(2)}&cu=INR`;new QRCode(document.getElementById('upiQr'),{text:uri,width:190,height:190});document.getElementById('upiAmount').textContent=money(amount);}}
+function chooseMethod(btn,m){method=m;document.querySelectorAll('.method').forEach(x=>x.classList.remove('active'));btn.classList.add('active');let upi=document.getElementById('upiWrap');document.getElementById('cashNote').style.display=m==='UPI'?'none':'block';upi.style.display=m==='UPI'?'block':'none';if(m==='UPI'){document.getElementById('upiQr').innerHTML='';let amount=totals().total;let upiId='yadavkrish@ptyes';let uri=`upi://pay?pa=${encodeURIComponent(upiId)}&pn=KRISH%20YADAV&am=${amount.toFixed(2)}&cu=INR`;new QRCode(document.getElementById('upiQr'),{text:uri,width:190,height:190});document.getElementById('upiAmount').textContent=money(amount);}}
 function closePayment(){document.getElementById('payModal').style.display='none'}
-function finishPayment(){let t=totals();sales.push({date:new Date().toISOString(),total:t.total,mode:method,items:t.qty});localStorage.setItem('sm_sales',JSON.stringify(sales));let now=new Date().toLocaleString('en-IN');document.getElementById('printarea').innerHTML=`<center><h2>SMART MART</h2><div>धन्यवाद! फिर पधारें</div><small>${now}</small></center><hr>${cart.map(i=>`<div class="printrow"><span>${esc(i.name)} x${i.qty}</span><b>${money(i.qty*i.price*(1-(i.discount||0)/100))}</b></div>`).join('')}<hr><div class="printrow"><span>Subtotal</span><b>${money(t.sub)}</b></div><div class="printrow"><span>Discount</span><b>${money(t.productDiscount+t.extra)}</b></div><h3 style="text-align:right">TOTAL ${money(t.total)}</h3><div>Payment: ${method}</div><hr><center>Visit Again</center>`;closePayment();window.print();cart=[];document.getElementById('discount').value=0;render()}
-function dailyReport(){let today=new Date().toDateString(),s=sales.filter(x=>new Date(x.date).toDateString()===today),sum=m=>s.filter(x=>x.mode===m).reduce((a,x)=>a+x.total,0);document.getElementById('reportContent').innerHTML=`आज के बिल: <b>${s.length}</b><br>कुल बिक्री: <b>${money(s.reduce((a,x)=>a+x.total,0))}</b><br>Cash: <b>${money(sum('CASH'))}</b><br>Online: <b>${money(sum('UPI'))}</b><br>Card: <b>${money(sum('CARD'))}</b>`;document.getElementById('reportModal').style.display='flex'}
+function finishPayment(){let t=totals();let costComplete=cart.every(i=>Number(i.cost||db[i.code]?.cost||0)>0);let costTotal=cart.reduce((a,i)=>a+i.qty*Number(i.cost||db[i.code]?.cost||0),0);let profit=costComplete?t.total-costTotal:null;sales.push({id:'SM-'+Date.now(),date:new Date().toISOString(),total:t.total,mode:method,items:t.qty,cost:costComplete?costTotal:null,profit,lines:cart.map(i=>({code:i.code,name:i.name,qty:i.qty,price:i.price,cost:i.cost||0,discount:i.discount||0}))});localStorage.setItem('sm_sales',JSON.stringify(sales));let now=new Date().toLocaleString('en-IN');document.getElementById('printarea').innerHTML=`<center><h2>SMART MART</h2><div>धन्यवाद! फिर पधारें</div><small>${now}</small></center><hr>${cart.map(i=>`<div class="printrow"><span>${esc(i.name)} x${i.qty}</span><b>${money(i.qty*i.price*(1-(i.discount||0)/100))}</b></div>`).join('')}<hr><div class="printrow"><span>Subtotal</span><b>${money(t.sub)}</b></div><div class="printrow"><span>Discount</span><b>${money(t.productDiscount+t.extra)}</b></div><h3 style="text-align:right">TOTAL ${money(t.total)}</h3><div>Payment: ${method}</div><hr><center>Visit Again</center>`;closePayment();window.print();cart=[];document.getElementById('discount').value=0;render()}
+function dailyReport(){let today=new Date().toDateString(),list=sales.filter(x=>new Date(x.date).toDateString()===today),sum=m=>list.filter(x=>x.mode===m).reduce((a,x)=>a+x.total,0),revenue=list.reduce((a,x)=>a+x.total,0),known=list.filter(x=>x.profit!==null&&x.profit!==undefined),profit=known.reduce((a,x)=>a+Number(x.profit),0),cost=known.reduce((a,x)=>a+Number(x.cost||0),0);document.getElementById('reportContent').innerHTML=`आज के बिल: <b>${list.length}</b><br>लागत दर्ज बिल: <b>${known.length}</b><br>कुल बिक्री: <b>${money(revenue)}</b><br>कुल खरीद लागत: <b>${money(cost)}</b><br>${known.length===list.length?(profit>=0?'कुल मुनाफा':'कुल नुकसान'):'दर्ज लागत वाले बिलों का '+(profit>=0?'मुनाफा':'नुकसान')}: <b style="color:${profit>=0?'#19d38a':'#ff647c'}">${money(Math.abs(profit))}</b><br>Cash: <b>${money(sum('CASH'))}</b><br>UPI: <b>${money(sum('UPI'))}</b><br>Card: <b>${money(sum('CARD'))}</b><small style="display:block;margin-top:8px">नोट: जिन सामानों की खरीद कीमत दर्ज नहीं है, उनका लाभ-हानि नहीं जोड़ा गया है।</small>`;document.getElementById('reportModal').style.display='flex'}
+function showHistory(){let box=document.getElementById('historyContent');box.innerHTML=sales.length?sales.slice().reverse().map(x=>`<div style="border-bottom:1px solid #344a63;padding:10px 0"><b>${esc(x.id||'Bill')}</b><br>${new Date(x.date).toLocaleString('en-IN')}<br>सामान: ${x.items||0} • कुल: <b>${money(x.total)}</b><br>पेमेंट: ${esc(x.mode||'')} • ${x.profit===null||x.profit===undefined?'लागत नहीं भरी':(Number(x.profit)>=0?'मुनाफा':'नुकसान')+': '+money(Math.abs(Number(x.profit)))}</div>`).join(''):'अभी कोई बिल सेव नहीं है।';document.getElementById('historyModal').style.display='flex'}
 function beep(){try{let a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;o.connect(g);g.connect(a.destination);o.start();g.gain.setValueAtTime(.08,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.13);o.stop(a.currentTime+.13)}catch(e){}}
 async function toggleFlash(){try{let track=document.querySelector('#reader video')?.srcObject?.getVideoTracks?.()[0];if(!track){alert('Flashlight इस कैमरे में उपलब्ध नहीं है');return}flash=!flash;await track.applyConstraints({advanced:[{torch:flash}]})}catch(e){alert('इस फोन में Flashlight control उपलब्ध नहीं है')}}
 async function restartScanner(){if(scanner){try{await scanner.stop()}catch(e){}try{scanner.clear()}catch(e){}scanner=null}startScanner()}
