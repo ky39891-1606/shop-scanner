@@ -67,9 +67,40 @@ const money=n=>'₹'+Number(n||0).toFixed(2);
 function isMobile(){return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||innerWidth<700}
 function initView(){document.getElementById('desktop').style.display=isMobile()?'none':'grid';document.getElementById('mobile').style.display=isMobile()?'flex':'none';if(isMobile())startPhone();else startPC()}
 function clock(){document.getElementById('clock').textContent=new Date().toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}clock();setInterval(clock,10000);
-function startPC(){if(!window.Peer){alert('इंटरनेट कनेक्शन जरूरी है');return}const id='SM-'+Math.random().toString(36).slice(2,9).toUpperCase();peer=new Peer(id);peer.on('open',()=>{document.getElementById('peerLabel').textContent='READY • '+id;document.getElementById('pairQr').innerHTML='';new QRCode(document.getElementById('pairQr'),{text:'SMARTMARTPAIR:'+id,width:150,height:150});});peer.on('connection',c=>{conn=c;c.on('open',()=>{setConnected(true);render()});c.on('data',d=>{if(d.type==='SCAN')receiveScan(d.code)});c.on('close',()=>setConnected(false))});peer.on('error',e=>{document.getElementById('peerLabel').textContent='कनेक्शन त्रुटि — पेज रीफ्रेश करें'})}
+function startPC(){
+ if(!window.Peer){document.getElementById('peerLabel').textContent='PeerJS लोड नहीं हुआ — इंटरनेट/CDN जाँचें';return}
+ const id='SM'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,6).toUpperCase();
+ try{
+  peer=new Peer(id,{host:'0.peerjs.com',port:443,path:'/',secure:true,debug:1});
+  peer.on('open',peerId=>{
+   document.getElementById('peerLabel').textContent='READY • '+peerId+' | मोबाइल से QR स्कैन करें';
+   document.getElementById('pairQr').innerHTML='';
+   new QRCode(document.getElementById('pairQr'),{text:'SMARTMARTPAIR:'+peerId,width:170,height:170});
+  });
+  peer.on('connection',c=>{
+   conn=c;
+   c.on('open',()=>{setConnected(true);document.getElementById('peerLabel').textContent='मोबाइल सफलतापूर्वक कनेक्ट हो गया';render()});
+   c.on('data',d=>{if(d&&d.type==='SCAN')receiveScan(d.code)});
+   c.on('close',()=>{setConnected(false);document.getElementById('peerLabel').textContent='मोबाइल डिस्कनेक्ट हुआ — QR अभी भी स्कैन कर सकते हैं'});
+   c.on('error',e=>{document.getElementById('peerLabel').textContent='डेटा कनेक्शन में समस्या: '+(e.message||'फिर कोशिश करें')});
+  });
+  peer.on('disconnected',()=>{document.getElementById('peerLabel').textContent='सिग्नल सर्वर से संपर्क टूटा — फिर जुड़ रहे हैं';try{peer.reconnect()}catch(e){}});
+  peer.on('error',e=>{
+   document.getElementById('peerLabel').textContent='कनेक्शन समस्या: '+(e.type||e.message||'इंटरनेट जाँचें');
+   console.error('PeerJS computer error',e);
+  });
+ }catch(e){document.getElementById('peerLabel').textContent='कनेक्शन शुरू नहीं हुआ: '+e.message}
+}
 function setConnected(on){document.getElementById('connDot').classList.toggle('on',on);document.getElementById('connText').textContent=on?'मोबाइल कनेक्टेड':'मोबाइल का इंतज़ार';}
-function startPhone(){if(!window.Peer){document.getElementById('mobStatus').textContent='इंटरनेट कनेक्शन उपलब्ध नहीं';return}peer=new Peer();peer.on('open',()=>{document.getElementById('mobStatus').textContent='कैमरा चालू करें और कंप्यूटर का QR स्कैन करें।';startScanner()});peer.on('error',()=>document.getElementById('mobStatus').textContent='कनेक्शन में समस्या। पेज रीफ्रेश करें।')}
+function startPhone(){
+ if(!window.Peer){document.getElementById('mobStatus').textContent='PeerJS लोड नहीं हुआ। इंटरनेट चालू करें और पेज फिर खोलें।';return}
+ try{
+  peer=new Peer(undefined,{host:'0.peerjs.com',port:443,path:'/',secure:true,debug:1});
+  peer.on('open',()=>{document.getElementById('mobStatus').textContent='✓ वायरलेस सेवा तैयार। अब कंप्यूटर का QR कैमरे में रखें।';startScanner()});
+  peer.on('disconnected',()=>{document.getElementById('mobStatus').textContent='सिग्नल सर्वर से संपर्क टूटा — दोबारा जुड़ रहे हैं';try{peer.reconnect()}catch(e){}});
+  peer.on('error',e=>{document.getElementById('mobStatus').textContent='वायरलेस कनेक्शन त्रुटि: '+(e.type||e.message||'इंटरनेट जाँचें');console.error('PeerJS phone error',e)});
+ }catch(e){document.getElementById('mobStatus').textContent='कनेक्शन शुरू नहीं हुआ: '+e.message}
+}
 function startScanner(){
  if(scanner)return;
  const formats=[Html5QrcodeSupportedFormats.QR_CODE,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.ITF];
@@ -111,7 +142,25 @@ async function receiveScan(raw){
  else status.textContent='इस कोड का नाम ऑनलाइन नहीं मिला। नाम, दुकान का रेट और डिस्काउंट भरकर सेव करें।';
  lookupBusy=false;
 }
-function connectPC(id){if(!peer)return;document.getElementById('mobStatus').textContent='कंप्यूटर से कनेक्ट हो रहा है…';conn=peer.connect(id);conn.on('open',()=>{document.getElementById('mobileState').textContent='CONNECTED';document.getElementById('mobileState').style.color='var(--green)';document.getElementById('mobStatus').textContent='✓ कंप्यूटर कनेक्ट हो गया। अब सामान स्कैन करें।';});conn.on('data',d=>{if(d.type==='STATUS'){document.getElementById('mobStatus').textContent=d.message;}if(d.type==='BILL'){document.getElementById('mobileItems').innerHTML=d.items.length?d.items.map(i=>`<div class="recentitem"><span>${esc(i.name)} × ${i.qty}<small style="display:block;color:var(--muted)">${i.discount}% discount</small></span><b>${money(i.qty*i.price*(1-i.discount/100))}</b></div>`).join(''):'<div class="muted">अभी कोई सामान नहीं</div>';document.getElementById('mobileGrand').textContent=money(d.total);document.getElementById('mobileCount').textContent=d.qty+' items';document.getElementById('mobStatus').textContent=d.last?('✓ '+d.last+' (Added)'):'बिल अपडेट हो गया';}});conn.on('error',()=>document.getElementById('mobStatus').textContent='कनेक्ट नहीं हुआ। कंप्यूटर का QR दोबारा स्कैन करें।')}
+function connectPC(id){
+ if(!peer){document.getElementById('mobStatus').textContent='मोबाइल की वायरलेस सेवा अभी तैयार नहीं है। पेज रीफ्रेश करें।';return}
+ if(!id||!/^SM[A-Z0-9]+$/.test(id)){document.getElementById('mobStatus').textContent='कंप्यूटर QR सही नहीं पढ़ा गया। स्क्रीन का पूरा QR फिर स्कैन करें।';return}
+ if(conn){try{conn.close()}catch(e){}}
+ document.getElementById('mobStatus').textContent='कंप्यूटर '+id+' से कनेक्ट हो रहा है…';
+ conn=peer.connect(id,{reliable:true});
+ let opened=false;
+ const timeout=setTimeout(()=>{if(!opened){document.getElementById('mobStatus').textContent='कनेक्शन नहीं हुआ। दोनों डिवाइस पर इंटरनेट जाँचें, कंप्यूटर का QR ताज़ा करके फिर स्कैन करें।';}},12000);
+ conn.on('open',()=>{opened=true;clearTimeout(timeout);document.getElementById('mobileState').textContent='CONNECTED';document.getElementById('mobileState').style.color='var(--green)';document.getElementById('mobStatus').textContent='✓ कंप्यूटर कनेक्ट हो गया। अब सामान स्कैन करें।';});
+ conn.on('data',d=>{
+  if(d.type==='STATUS')document.getElementById('mobStatus').textContent=d.message;
+  if(d.type==='BILL'){
+   document.getElementById('mobileItems').innerHTML=d.items.length?d.items.map(i=>`<div class="recentitem"><span>${esc(i.name)} × ${i.qty}<small style="display:block;color:var(--muted)">${i.discount}% discount</small></span><b>${money(i.qty*i.price*(1-i.discount/100))}</b></div>`).join(''):'<div class="muted">अभी कोई सामान नहीं</div>';
+   document.getElementById('mobileGrand').textContent=money(d.total);document.getElementById('mobileCount').textContent=d.qty+' items';document.getElementById('mobStatus').textContent=d.last?('✓ '+d.last+' (Added)'):'बिल अपडेट हो गया';
+  }
+ });
+ conn.on('error',e=>{clearTimeout(timeout);document.getElementById('mobStatus').textContent='कनेक्शन असफल: '+(e.message||'दोनों डिवाइस का इंटरनेट जाँचें')});
+ conn.on('close',()=>{clearTimeout(timeout);opened=false;document.getElementById('mobileState').textContent='NOT CONNECTED';document.getElementById('mobStatus').textContent='कनेक्शन टूट गया। कंप्यूटर QR फिर स्कैन करें।'});
+}
 function add(code,name,price,discount=0,info=''){
  let x=cart.find(i=>i.code===code);if(x)x.qty++;else cart.unshift({code,name,info,price:Number(price),discount:Number(discount)||0,qty:1});
  render();const mob=document.getElementById('mobStatus');if(mob)mob.textContent='✓ '+name+' — '+money(price)+' (Added)';
