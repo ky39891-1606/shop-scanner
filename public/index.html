@@ -79,7 +79,11 @@ function startPC(){
   peer.on('connection',c=>{
    conn=c;
    c.on('open',()=>{setConnected(true);document.getElementById('peerLabel').textContent='मोबाइल सफलतापूर्वक कनेक्ट हो गया';render()});
-   c.on('data',d=>{if(d&&d.type==='SCAN')receiveScan(d.code)});
+   c.on('data',d=>{
+    if(!d)return;
+    if(d.type==='ITEM'){add(d.code,d.name,d.price,d.discount||0,d.info||'',true);}
+    else if(d.type==='SCAN'){receiveScan(d.code);}
+   });
    c.on('close',()=>{setConnected(false);document.getElementById('peerLabel').textContent='मोबाइल डिस्कनेक्ट हुआ — QR अभी भी स्कैन कर सकते हैं'});
    c.on('error',e=>{document.getElementById('peerLabel').textContent='डेटा कनेक्शन में समस्या: '+(e.message||'फिर कोशिश करें')});
   });
@@ -107,9 +111,10 @@ function startScanner(){
   let now=Date.now();if(decoded===lastCode&&now-lastAt<1800)return;lastCode=decoded;lastAt=now;
   if(decoded.startsWith('SMARTMARTPAIR:')){connectPC(decoded.slice('SMARTMARTPAIR:'.length));return;}
   // मोबाइल पर स्कैन होते ही मोबाइल का अपना बिल बनाएं; PC लिंक वैकल्पिक है।
+  // मोबाइल पहले स्कैन और प्रोडक्ट पुष्टि करेगा। पूरा आइटम सेव होने पर add() कंप्यूटर को भेजेगा।
+  // कच्चा बारकोड कंप्यूटर को नहीं भेजते, वरना कंप्यूटर अलग से कीमत पूछेगा।
   receiveScan(decoded);
-  if(conn&&conn.open){conn.send({type:'SCAN',code:decoded});navigator.vibrate?.(80);}
-  else navigator.vibrate?.(80);
+  navigator.vibrate?.(80);
  }).catch(e=>{scanner=null;document.getElementById('mobStatus').textContent='कैमरा चालू नहीं हुआ। HTTPS लिंक और Camera Permission जाँचें।';});
 }
 // कई सार्वजनिक कैटलॉग एक साथ खोजें; जो पहले उपयोगी रिकॉर्ड दे, उसे लें।
@@ -207,9 +212,15 @@ function connectPC(id){
  conn.on('error',e=>{clearTimeout(timeout);document.getElementById('mobStatus').textContent='कनेक्शन असफल: '+(e.message||'दोनों डिवाइस का इंटरनेट जाँचें')});
  conn.on('close',()=>{clearTimeout(timeout);opened=false;document.getElementById('mobileState').textContent='NOT CONNECTED';document.getElementById('mobStatus').textContent='कनेक्शन टूट गया। कंप्यूटर QR फिर स्कैन करें।'});
 }
-function add(code,name,price,discount=0,info=''){
+function add(code,name,price,discount=0,info='',fromRemote=false){
  let x=cart.find(i=>i.code===code);if(x)x.qty++;else cart.unshift({code,name,info,price:Number(price),discount:Number(discount)||0,qty:1});
- render();const mob=document.getElementById('mobStatus');if(mob)mob.textContent='✓ '+name+' — '+money(price)+' (Added)';
+ render();
+ // मोबाइल पर सेव हुआ पूरा प्रोडक्ट कंप्यूटर को भेजें; कंप्यूटर इसे सीधे बिल में जोड़ेगा।
+ if(!fromRemote&&isMobile()&&conn&&conn.open){
+  try{conn.send({type:'ITEM',code:String(code),name:String(name),price:Number(price),discount:Number(discount)||0,info:String(info||'')});}
+  catch(e){document.getElementById('mobStatus').textContent='आइटम मोबाइल में जुड़ गया, लेकिन कंप्यूटर को भेजने में समस्या हुई।';}
+ }
+ const mob=document.getElementById('mobStatus');if(mob)mob.textContent='✓ '+name+' — '+money(price)+' (Added)';
 }
 function saveNew(){
  const apiKey=(document.getElementById('openMrpKey')?.value||'').trim();if(apiKey)localStorage.setItem('sm_openmrp_key',apiKey);
