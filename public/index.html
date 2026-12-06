@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SMART MART POS - Billing & Wireless Scanner</title>
-  <script src="/socket.io/socket.io.js"></script>
+  <title>SMART MART POS - Single HTML Edition</title>
+  <!-- Wireless Connection (PeerJS), Scanner & QR Generator -->
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --primary: #2563eb;
@@ -21,7 +23,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
     body { background: var(--bg); color: var(--text); }
 
-    /* Mode Selector Screen */
+    /* ================= 1. MODE SELECTOR ================= */
     #mode-screen {
       min-height: 100vh;
       display: flex;
@@ -32,57 +34,59 @@
       background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
       color: white;
     }
-    .mode-title { font-size: 2rem; font-weight: 800; margin-bottom: 8px; letter-spacing: 0.5px; }
+    .mode-title { font-size: 2.2rem; font-weight: 800; margin-bottom: 8px; }
     .mode-sub { color: #94a3b8; margin-bottom: 32px; text-align: center; }
-    .mode-cards { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; max-width: 750px; width: 100%; }
+    .mode-cards { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; max-width: 780px; width: 100%; }
     .mode-card {
       background: rgba(255,255,255,0.08);
       border: 1px solid rgba(255,255,255,0.15);
-      border-radius: 16px;
-      padding: 30px;
-      width: 320px;
+      border-radius: 18px;
+      padding: 32px;
+      width: 340px;
       text-align: center;
       cursor: pointer;
       transition: 0.25s;
     }
-    .mode-card:hover { background: var(--primary); transform: translateY(-4px); border-color: var(--primary); }
-    .mode-icon { font-size: 3rem; margin-bottom: 12px; }
-    .mode-card h2 { font-size: 1.3rem; margin-bottom: 8px; }
-    .mode-card p { font-size: 0.9rem; color: #cbd5e1; }
+    .mode-card:hover { background: var(--primary); transform: translateY(-5px); border-color: var(--primary); }
+    .mode-icon { font-size: 3.2rem; margin-bottom: 14px; }
+    .mode-card h2 { font-size: 1.35rem; margin-bottom: 8px; }
+    .mode-card p { font-size: 0.92rem; color: #cbd5e1; }
 
-    /* ================= COMPUTER POS UI ================= */
+    /* ================= 2. COMPUTER POS UI ================= */
     #computer-ui { display: none; height: 100vh; flex-direction: column; }
     .topbar {
       background: #0f172a;
       color: white;
-      padding: 14px 24px;
+      padding: 12px 24px;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
     .brand { font-size: 1.4rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+    .top-actions { display: flex; gap: 10px; align-items: center; }
     .status-badge {
-      background: #16a34a;
-      color: white;
-      padding: 4px 12px;
+      background: #eab308;
+      color: #0f172a;
+      padding: 5px 14px;
       border-radius: 20px;
-      font-size: 0.8rem;
-      font-weight: 600;
+      font-size: 0.85rem;
+      font-weight: 700;
     }
+    .status-badge.connected { background: #16a34a; color: white; }
+
     .pos-layout {
       display: grid;
-      grid-template-columns: 1fr 380px;
+      grid-template-columns: 1fr 390px;
       gap: 20px;
       padding: 20px;
       flex: 1;
       overflow: hidden;
     }
 
-    /* Left Panel: Cart Table */
     .cart-panel {
       background: var(--card);
       border-radius: 14px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.06);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -102,12 +106,12 @@
       font-size: 1rem;
     }
     .btn {
-      padding: 10px 18px;
+      padding: 10px 16px;
       border: none;
       border-radius: 8px;
       font-weight: 600;
       cursor: pointer;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       transition: 0.2s;
     }
     .btn-primary { background: var(--primary); color: white; }
@@ -122,7 +126,7 @@
       background: #f1f5f9;
       text-align: left;
       padding: 12px 16px;
-      font-size: 0.85rem;
+      font-size: 0.82rem;
       text-transform: uppercase;
       color: var(--muted);
       position: sticky;
@@ -135,36 +139,61 @@
       background: #f8fafc; font-weight: bold; cursor: pointer;
     }
 
-    /* Right Panel: Summary & Payment */
+    /* Right Panel */
     .summary-panel {
       background: var(--card);
       border-radius: 14px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.06);
       padding: 20px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      overflow-y: auto;
     }
-    .summary-row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 1rem; }
+    .pair-card {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+      margin-bottom: 16px;
+    }
+    #pair-qr {
+      display: flex;
+      justify-content: center;
+      margin: 10px auto;
+      background: white;
+      padding: 8px;
+      border-radius: 8px;
+      width: fit-content;
+    }
+    .pair-code-display {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: var(--primary);
+      margin-top: 4px;
+    }
+    .summary-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 0.98rem; }
     .grand-total {
       border-top: 2px dashed #cbd5e1;
-      padding-top: 16px;
-      margin-top: 12px;
+      padding-top: 14px;
+      margin-top: 10px;
       display: flex;
       justify-content: space-between;
-      font-size: 1.7rem;
+      font-size: 1.65rem;
       font-weight: 800;
       color: var(--primary);
     }
     .pay-btn {
       width: 100%;
-      padding: 16px;
-      font-size: 1.15rem;
-      margin-top: 16px;
+      padding: 15px;
+      font-size: 1.1rem;
+      margin-top: 14px;
       border-radius: 10px;
     }
 
-    /* ================= MOBILE SCANNER UI ================= */
+    /* ================= 3. MOBILE SCANNER UI ================= */
     #mobile-ui {
       display: none;
       min-height: 100vh;
@@ -177,7 +206,27 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      margin-bottom: 14px;
+    }
+    .connect-box {
+      background: #1e293b;
+      padding: 18px;
+      border-radius: 14px;
       margin-bottom: 16px;
+      text-align: center;
+    }
+    .connect-box input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: white;
+      font-size: 1.2rem;
+      text-align: center;
+      letter-spacing: 3px;
+      margin: 10px 0;
+      text-transform: uppercase;
     }
     #reader {
       width: 100%;
@@ -188,7 +237,7 @@
       border: 2px solid var(--primary);
     }
     .last-scan-box {
-      margin-top: 20px;
+      margin-top: 16px;
       background: #1e293b;
       padding: 16px;
       border-radius: 12px;
@@ -200,17 +249,19 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.75);
       align-items: center;
       justify-content: center;
       z-index: 100;
     }
     .modal-content {
       background: white;
-      padding: 26px;
+      padding: 24px;
       border-radius: 14px;
-      width: 90%;
-      max-width: 420px;
+      width: 92%;
+      max-width: 440px;
+      max-height: 85vh;
+      overflow-y: auto;
     }
     .modal-content h3 { margin-bottom: 14px; }
     .form-group { margin-bottom: 12px; }
@@ -248,7 +299,7 @@
   <!-- 1. MODE SELECTION -->
   <div id="mode-screen">
     <div class="mode-title">🛒 SMART MART POS</div>
-    <div class="mode-sub">चुनें कि आप इस डिवाइस को किस तरह इस्तेमाल करना चाहते हैं</div>
+    <div class="mode-sub">Single HTML Wireless Billing & Barcode Scanner System</div>
     <div class="mode-cards">
       <div class="mode-card" onclick="startComputerMode()">
         <div class="mode-icon">🖥️</div>
@@ -266,10 +317,11 @@
   <!-- 2. COMPUTER BILLING POS -->
   <div id="computer-ui">
     <div class="topbar">
-      <div class="brand">🏪 SMART MART BILLING COUNTER</div>
-      <div style="display:flex; gap:12px; align-items:center;">
-        <button class="btn btn-outline" style="color:white; border-color:#475569; background:transparent;" onclick="openAddProductModal()">+ Add New Product</button>
-        <span class="status-badge" id="conn-status">● Live Connected</span>
+      <div class="brand">🏪 SMART MART POS</div>
+      <div class="top-actions">
+        <button class="btn btn-outline" style="color:white; border-color:#475569; background:transparent;" onclick="openProductListModal()">📦 Saved Products</button>
+        <button class="btn btn-primary" onclick="openAddProductModal()">+ Add Product</button>
+        <span class="status-badge" id="comp-status">⏳ Waiting for Mobile...</span>
       </div>
     </div>
 
@@ -277,9 +329,9 @@
       <!-- Left: Scanned Items -->
       <div class="cart-panel">
         <div class="manual-bar">
-          <input type="text" id="manual-code" placeholder="Barcode नंबर लिखें या Enter दबाएं (जैसे: 8901058000290)" onkeypress="if(event.key==='Enter') handleManualAdd()">
+          <input type="text" id="manual-code" placeholder="Barcode नंबर लिखें या Enter दबाएं (उदा. 8901058000290)" onkeypress="if(event.key==='Enter') handleManualAdd()">
           <button class="btn btn-primary" onclick="handleManualAdd()">Add Item</button>
-          <button class="btn btn-danger" onclick="clearCart()">Clear Bill</button>
+          <button class="btn btn-danger" onclick="clearCart()">Clear</button>
         </div>
 
         <div class="table-wrap">
@@ -296,16 +348,24 @@
               </tr>
             </thead>
             <tbody id="cart-body">
-              <tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:40px;">मोबाइल से कोई प्रोडक्ट स्कैन करें...</td></tr>
+              <tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:45px;">दाईं तरफ दिए गए कोड/QR से मोबाइल कनेक्ट करें और प्रोडक्ट स्कैन करें...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      <!-- Right: Bill Summary -->
+      <!-- Right: Pair Code & Summary -->
       <div class="summary-panel">
         <div>
-          <h3 style="margin-bottom:16px; border-bottom:1px solid #e2e8f0; padding-bottom:10px;">Bill Summary</h3>
+          <!-- Pairing Card -->
+          <div class="pair-card" id="pair-box">
+            <div style="font-size:0.82rem; font-weight:700; color:#1e40af;">📱 MOBILE PAIR CODE</div>
+            <div id="pair-qr"></div>
+            <div class="pair-code-display" id="my-peer-code">...</div>
+            <div style="font-size:0.78rem; color:#475569; margin-top:4px;">मोबाइल में यह 5-अंक का कोड डालें या QR स्कैन करें</div>
+          </div>
+
+          <h3 style="margin-bottom:12px; border-bottom:1px solid #e2e8f0; padding-bottom:8px;">Bill Summary</h3>
           <div class="summary-row"><span>Total Items:</span><strong id="sum-items">0</strong></div>
           <div class="summary-row"><span>Subtotal:</span><strong id="sum-sub">₹0.00</strong></div>
           <div class="summary-row">
@@ -329,16 +389,27 @@
   <div id="mobile-ui">
     <div class="mobile-header">
       <h3>📷 Wireless Scanner</h3>
-      <span class="status-badge">Connected</span>
+      <span class="status-badge" id="mob-status">Not Connected</span>
     </div>
+
+    <!-- Step A: Connect to Computer -->
+    <div class="connect-box" id="mob-connect-panel">
+      <div style="font-size:0.95rem; color:#cbd5e1;">कंप्यूटर स्क्रीन पर दिख रहा 5-अंक का कोड डालें:</div>
+      <input type="text" id="target-code-input" maxlength="5" placeholder="जैसे: A7B2X">
+      <button class="btn btn-primary" style="width:100%; padding:12px; font-size:1rem;" onclick="connectToComputer()">🔗 Connect to Computer</button>
+      <div style="margin-top:10px; font-size:0.8rem; color:#94a3b8;">या नीचे कैमरा चालू करके कंप्यूटर का QR कोड स्कैन करें</div>
+    </div>
+
+    <!-- Step B: Camera Scanner -->
     <div id="reader"></div>
+
     <div class="last-scan-box">
-      <div style="color:#94a3b8; font-size:0.85rem;">Last Scanned Code</div>
-      <div id="last-scanned-text" style="font-size:1.2rem; font-weight:700; margin-top:4px; color:#38bdf8;">Ready to scan...</div>
+      <div style="color:#94a3b8; font-size:0.85rem;">Status / Last Scanned</div>
+      <div id="last-scanned-text" style="font-size:1.15rem; font-weight:700; margin-top:4px; color:#38bdf8;">Camera starting...</div>
     </div>
   </div>
 
-  <!-- MODAL: ADD NEW PRODUCT (If unknown barcode scanned) -->
+  <!-- MODAL: ADD NEW PRODUCT -->
   <div class="modal" id="product-modal">
     <div class="modal-content">
       <h3>➕ नया प्रोडक्ट जोड़ें</h3>
@@ -361,11 +432,22 @@
     </div>
   </div>
 
+  <!-- MODAL: SAVED PRODUCTS LIST -->
+  <div class="modal" id="list-modal">
+    <div class="modal-content">
+      <h3>📦 सेव किए गए प्रोडक्ट्स</h3>
+      <div id="saved-products-container" style="margin:12px 0; font-size:0.9rem;"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:14px;">
+        <button class="btn btn-primary" onclick="closeModals()">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: PAY NOW -->
   <div class="modal" id="pay-modal">
     <div class="modal-content">
       <h3>💳 Payment Mode चुनें</h3>
-      <p style="font-size:1.3rem; font-weight:800; color:var(--primary);" id="modal-pay-amount">Total: ₹0.00</p>
+      <p style="font-size:1.35rem; font-weight:800; color:var(--primary);" id="modal-pay-amount">Total: ₹0.00</p>
       <div class="pay-methods">
         <button class="pay-method-btn active" onclick="selectPayMethod(this, 'CASH')">💵 CASH</button>
         <button class="pay-method-btn" onclick="selectPayMethod(this, 'UPI / QR')">📱 UPI / QR</button>
@@ -382,13 +464,28 @@
   <div id="print-receipt"></div>
 
   <script>
-    const socket = io();
-    let productsDB = {};
+    // ================= PRODUCT DATABASE (LOCALSTORAGE) =================
+    const defaultProducts = {
+      "8901058000290": { name: "Maggi 2-Minute Noodles (70g)", price: 14 },
+      "8901491101837": { name: "Lay's India's Magic Masala (50g)", price: 20 },
+      "8901719110016": { name: "Parle-G Gold Biscuits (100g)", price: 10 },
+      "8901030865237": { name: "Dove Cream Beauty Bathing Bar (100g)", price: 65 },
+      "8901262010023": { name: "Amul Taaza Toned Milk (500ml)", price: 28 },
+      "ITEM101": { name: "Tata Salt Iodized (1kg)", price: 28 },
+      "ITEM102": { name: "Aashirvaad Shudh Chakki Atta (5kg)", price: 245 }
+    };
+
+    let productsDB = JSON.parse(localStorage.getItem('smart_mart_products')) || defaultProducts;
+    function syncDB() {
+      localStorage.setItem('smart_mart_products', JSON.stringify(productsDB));
+    }
+
     let cart = [];
     let selectedPayMode = 'CASH';
-    let isComputer = false;
+    let peer = null;
+    let activeConn = null;
 
-    // Beep Sound Generator
+    // Beep Sound
     function playBeep() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -401,40 +498,76 @@
       } catch(e) {}
     }
 
-    socket.on('update-products', (db) => {
-      productsDB = db;
-    });
-
-    // ================= COMPUTER LOGIC =================
-    function startComputerMode() {
-      isComputer = true;
-      document.getElementById('mode-screen').style.display = 'none';
-      document.getElementById('computer-ui').style.display = 'flex';
+    // 5-char short room ID generator
+    function makeShortId() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let res = '';
+      for (let i = 0; i < 5; i++) res += chars.charAt(Math.floor(Math.random() * chars.length));
+      return res;
     }
 
-    socket.on('item-received', ({ code, product }) => {
-      if (!isComputer) return;
-      playBeep();
+    // ================= COMPUTER MODE =================
+    function startComputerMode() {
+      document.getElementById('mode-screen').style.display = 'none';
+      document.getElementById('computer-ui').style.display = 'flex';
 
-      if (product) {
-        addToCart(code, product.name, product.price);
+      const shortCode = makeShortId();
+      const fullPeerId = 'SMARTMART-' + shortCode;
+
+      peer = new Peer(fullPeerId);
+
+      peer.on('open', () => {
+        document.getElementById('my-peer-code').innerText = shortCode;
+        // Generate Pairing QR Code
+        new QRCode(document.getElementById('pair-qr'), {
+          text: 'PAIR:' + shortCode,
+          width: 110,
+          height: 110
+        });
+      });
+
+      peer.on('connection', (conn) => {
+        activeConn = conn;
+        const badge = document.getElementById('comp-status');
+        badge.innerText = '● Mobile Connected';
+        badge.classList.add('connected');
+        document.getElementById('pair-box').style.display = 'none'; // कनेक्ट होने पर QR बॉक्स छुपा दें ताकि जगह बचे
+
+        conn.on('data', (data) => {
+          if (data && data.type === 'SCAN') {
+            handleScannedCode(data.code);
+          }
+        });
+
+        conn.on('close', () => {
+          badge.innerText = '⏳ Mobile Disconnected';
+          badge.classList.remove('connected');
+          document.getElementById('pair-box').style.display = 'block';
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error(err);
+        alert('Connection Error: इंटरनेट कनेक्शन जांचें और पेज रिफ्रेश करें।');
+      });
+    }
+
+    function handleScannedCode(rawCode) {
+      const code = String(rawCode).trim();
+      playBeep();
+      if (productsDB[code]) {
+        addToCart(code, productsDB[code].name, productsDB[code].price);
       } else {
-        // अगर बारकोड डेटाबेस में नहीं है तो तुरंत जोड़ने का पॉपअप खोलें
         openAddProductModal(code);
       }
-    });
+    }
 
     function handleManualAdd() {
       const input = document.getElementById('manual-code');
       const code = input.value.trim();
       if (!code) return;
       input.value = '';
-
-      if (productsDB[code]) {
-        addToCart(code, productsDB[code].name, productsDB[code].price);
-      } else {
-        openAddProductModal(code);
-      }
+      handleScannedCode(code);
     }
 
     function addToCart(code, name, price) {
@@ -467,7 +600,7 @@
     function renderCart() {
       const tbody = document.getElementById('cart-body');
       if (cart.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:40px;">मोबाइल से कोई प्रोडक्ट स्कैन करें...</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:45px;">मोबाइल से कोई प्रोडक्ट स्कैन करें...</td></tr>`;
         document.getElementById('sum-items').innerText = '0';
         document.getElementById('sum-sub').innerText = '₹0.00';
         document.getElementById('sum-total').innerText = '₹0.00';
@@ -526,9 +659,22 @@
         return;
       }
 
-      socket.emit('add-new-product', { code, name, price });
+      productsDB[code] = { name, price };
+      syncDB();
       addToCart(code, name, price);
       closeModals();
+    }
+
+    function openProductListModal() {
+      const container = document.getElementById('saved-products-container');
+      const keys = Object.keys(productsDB);
+      container.innerHTML = keys.map(k => `
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #f1f5f9;">
+          <div><strong>${productsDB[k].name}</strong><br><small style="color:#64748b;">Code: ${k}</small></div>
+          <div style="font-weight:700; color:var(--primary);">₹${productsDB[k].price}</div>
+        </div>
+      `).join('');
+      document.getElementById('list-modal').style.display = 'flex';
     }
 
     function openPayModal() {
@@ -585,9 +731,10 @@
     function closeModals() {
       document.getElementById('product-modal').style.display = 'none';
       document.getElementById('pay-modal').style.display = 'none';
+      document.getElementById('list-modal').style.display = 'none';
     }
 
-    // ================= MOBILE SCANNER LOGIC =================
+    // ================= MOBILE SCANNER MODE =================
     let lastCode = "";
     let lastTime = 0;
 
@@ -595,28 +742,66 @@
       document.getElementById('mode-screen').style.display = 'none';
       document.getElementById('mobile-ui').style.display = 'flex';
 
+      peer = new Peer();
+
       const html5QrCode = new Html5Qrcode("reader");
       html5QrCode.start(
-        { facingMode: "environment" }, // हमेशा फोन का Back Camera खुलेगा
+        { facingMode: "environment" },
         { fps: 15, qrbox: { width: 260, height: 180 } },
         (decodedText) => {
           const now = Date.now();
-          // एक ही कोड को 2 सेकंड के अंदर दोबारा स्कैन होने से रोकता है
           if (decodedText === lastCode && (now - lastTime) < 2000) return;
 
           lastCode = decodedText;
           lastTime = now;
-
           playBeep();
           if (navigator.vibrate) navigator.vibrate(100);
+
+          // अगर कंप्यूटर का Pairing QR स्कैन किया गया है
+          if (decodedText.startsWith('PAIR:')) {
+            const code = decodedText.replace('PAIR:', '').trim();
+            document.getElementById('target-code-input').value = code;
+            connectToComputer();
+            return;
+          }
+
           document.getElementById('last-scanned-text').innerText = decodedText;
 
-          // सर्वर के जरिए कंप्यूटर को भेजें
-          socket.emit('barcode-scanned', decodedText);
+          if (activeConn && activeConn.open) {
+            activeConn.send({ type: 'SCAN', code: decodedText });
+          } else {
+            alert('पहले ऊपर कंप्यूटर का 5-अंक का कोड डालकर Connect करें!');
+          }
         },
-        (errorMessage) => {}
+        () => {}
       ).catch(err => {
-        alert("Camera Error: कृपया HTTPS लिंक खोलें और कैमरा Permission दें। " + err);
+        document.getElementById('last-scanned-text').innerText = "Camera Error: HTTPS लिंक का उपयोग करें।";
+      });
+    }
+
+    function connectToComputer() {
+      const code = document.getElementById('target-code-input').value.trim().toUpperCase();
+      if (code.length < 5) {
+        alert('कृपया सही 5-अंक का कोड डालें!');
+        return;
+      }
+
+      const badge = document.getElementById('mob-status');
+      badge.innerText = 'Connecting...';
+
+      activeConn = peer.connect('SMARTMART-' + code);
+
+      activeConn.on('open', () => {
+        badge.innerText = '● Connected';
+        badge.classList.add('connected');
+        document.getElementById('mob-connect-panel').style.display = 'none';
+        document.getElementById('last-scanned-text').innerText = 'Connected! अब प्रोडक्ट स्कैन करें...';
+      });
+
+      activeConn.on('close', () => {
+        badge.innerText = 'Disconnected';
+        badge.classList.remove('connected');
+        document.getElementById('mob-connect-panel').style.display = 'block';
       });
     }
   </script>
